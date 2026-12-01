@@ -1,20 +1,33 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
-import AuthPanel from "./features/auth/AuthPanel";
-import ClientGallery from "./features/gallery/ClientGallery";
-import SelectionViewerModal from "./features/events/SelectionViewerModal";
-import {
-  ClientsPage,
-  PhotoGalleriesPage,
-  SettingsPage,
-} from "./features/workspace/WorkspacePages";
 import {
   createImageThumbnail,
   getThumbnailStoragePath,
 } from "./lib/imageThumbnails";
+
+const AuthPanel = lazy(() => import("./features/auth/AuthPanel"));
+const ClientGallery = lazy(() => import("./features/gallery/ClientGallery"));
+const SelectionViewerModal = lazy(
+  () => import("./features/events/SelectionViewerModal")
+);
+const PhotoGalleriesPage = lazy(() =>
+  import("./features/workspace/WorkspacePages").then((m) => ({
+    default: m.PhotoGalleriesPage,
+  }))
+);
+const ClientsPage = lazy(() =>
+  import("./features/workspace/WorkspacePages").then((m) => ({
+    default: m.ClientsPage,
+  }))
+);
+const SettingsPage = lazy(() =>
+  import("./features/workspace/WorkspacePages").then((m) => ({
+    default: m.SettingsPage,
+  }))
+);
 
 import {
   Camera,
@@ -403,31 +416,10 @@ function StudioDashboard({
     setLimit("100");
   }
 
-  async function loadEventPhotos(event: StudioEvent) {
-    setLoadingPhotos(true);
-    setPhotoMessage("");
-    const { data, error } = await supabase
-      .from("event_photos")
-      .select("id, event_id, storage_path, file_name, mime_type, size_bytes, created_at")
-      .eq("event_id", event.id)
-      .order("created_at", { ascending: false });
+  async function signPhotoBatch(rowsToSign: EventPhoto[]): Promise<EventPhoto[]> {
+    if (rowsToSign.length === 0) return [];
 
-    if (error) {
-      setPhotoMessage("Could not load photos: " + error.message);
-      setPhotoMessageError(true);
-      setEventPhotos([]);
-      setLoadingPhotos(false);
-      return;
-    }
-
-    const rows = data ?? [];
-    if (rows.length === 0) {
-      setEventPhotos([]);
-      setLoadingPhotos(false);
-      return;
-    }
-
-    const originalPaths = rows.map((photo) => photo.storage_path);
+    const originalPaths = rowsToSign.map((photo) => photo.storage_path);
     const thumbPaths = originalPaths.map(getThumbnailStoragePath);
     const { data: thumbSignedFiles } = await supabase.storage
       .from("event-photos")
@@ -452,7 +444,10 @@ function StudioDashboard({
         .createSignedUrls(missingOriginalPaths, 60 * 60);
 
       if (signedError) {
-        setPhotoMessage("Photos loaded, but previews could not be generated: " + signedError.message);
+        setPhotoMessage(
+          "Photos loaded, but previews could not be generated: " +
+            signedError.message
+        );
         setPhotoMessageError(true);
       }
 
@@ -463,11 +458,64 @@ function StudioDashboard({
       }
     }
 
-    setEventPhotos(rows.map((photo) => ({
+    return rowsToSign.map((photo) => ({
       ...photo,
       signedUrl: signedUrlByPath.get(photo.storage_path) ?? null,
-    })) as EventPhoto[]);
+    }));
+  }
+
+  async function loadEventPhotos(event: StudioEvent) {
+    setLoadingPhotos(true);
+    setPhotoMessage("");
+    const { data, error } = await supabase
+      .from("event_photos")
+      .select("id, event_id, storage_path, file_name, mime_type, size_bytes, created_at")
+      .eq("event_id", event.id)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setPhotoMessage("Could not load photos: " + error.message);
+      setPhotoMessageError(true);
+      setEventPhotos([]);
+      setLoadingPhotos(false);
+      return;
+    }
+
+    const rows = (data ?? []).map((photo) => ({
+      ...photo,
+      signedUrl: null,
+    })) as EventPhoto[];
+
+    if (rows.length === 0) {
+      setEventPhotos([]);
+      setLoadingPhotos(false);
+      return;
+    }
+
+    const initialBatch = await signPhotoBatch(rows.slice(0, 48));
+    setEventPhotos([...initialBatch, ...rows.slice(48)]);
     setLoadingPhotos(false);
+  }
+
+  async function loadMoreEventPhotos() {
+    const nextLimit = visiblePhotoCount + 48;
+    const unsignedSlice = eventPhotos
+      .slice(visiblePhotoCount, nextLimit)
+      .filter((photo) => !photo.signedUrl);
+
+    setVisiblePhotoCount(nextLimit);
+
+    if (unsignedSlice.length === 0) return;
+
+    const signed = await signPhotoBatch(unsignedSlice);
+    const signedById = new Map(signed.map((p) => [p.id, p.signedUrl]));
+    setEventPhotos((current) =>
+      current.map((photo) =>
+        signedById.has(photo.id)
+          ? { ...photo, signedUrl: signedById.get(photo.id) ?? null }
+          : photo
+      )
+    );
   }
 
   function openPhotoManager(event: StudioEvent) {
@@ -551,6 +599,7 @@ function StudioDashboard({
 
   async function uploadEventPhotos(fileList: FileList | null) {
     if (!photoEvent || !fileList?.length) return;
+    const targetEvent = photoEvent;
     const files = Array.from(fileList);
     setUploadingPhotos(true);
     setUploadProgress({ done: 0, total: files.length });
@@ -558,72 +607,91 @@ function StudioDashboard({
     setPhotoMessageError(false);
 
     let uploadedCount = 0;
+    let completedCount = 0;
     const failures: string[] = [];
+    let nextIndex = 0;
 
-    for (let i = 0; i < files.length; i += 1) {
-      const file = files[i];
-      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-        failures.push(`${file.name}: only JPG, PNG and WebP are supported`);
-        setUploadProgress({ done: i + 1, total: files.length });
-        continue;
-      }
-      if (file.size > 20 * 1024 * 1024) {
-        failures.push(`${file.name}: file exceeds 20 MB`);
-        setUploadProgress({ done: i + 1, total: files.length });
-        continue;
-      }
+    async function processNextFile(): Promise<void> {
+      while (nextIndex < files.length) {
+        const currentIndex = nextIndex;
+        nextIndex += 1;
+        const file = files[currentIndex];
 
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-      const storagePath = `${photoEvent.id}/${crypto.randomUUID()}-${safeName}`;
-      const thumbPath = getThumbnailStoragePath(storagePath);
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+          failures.push(`${file.name}: only JPG, PNG and WebP are supported`);
+          completedCount += 1;
+          setUploadProgress({ done: completedCount, total: files.length });
+          continue;
+        }
+        if (file.size > 20 * 1024 * 1024) {
+          failures.push(`${file.name}: file exceeds 20 MB`);
+          completedCount += 1;
+          setUploadProgress({ done: completedCount, total: files.length });
+          continue;
+        }
 
-      const { error: uploadError } = await supabase.storage
-        .from("event-photos")
-        .upload(storagePath, file, { contentType: file.type, upsert: false });
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const storagePath = `${targetEvent.id}/${crypto.randomUUID()}-${safeName}`;
+        const thumbPath = getThumbnailStoragePath(storagePath);
 
-      if (uploadError) {
-        failures.push(
-          `${file.name}: STORAGE UPLOAD FAILED - ${uploadError.message}`
-        );
-        setUploadProgress({ done: i + 1, total: files.length });
-        continue;
-      }
+        const [, thumbBlob] = await Promise.all([
+          Promise.resolve(),
+          createImageThumbnail(file),
+        ]);
 
-      const thumbBlob = await createImageThumbnail(file);
-      if (thumbBlob) {
-        await supabase.storage
+        const { error: uploadError } = await supabase.storage
           .from("event-photos")
-          .upload(thumbPath, thumbBlob, {
-            contentType: thumbBlob.type || "image/webp",
-            upsert: false,
-          });
+          .upload(storagePath, file, { contentType: file.type, upsert: false });
+
+        if (uploadError) {
+          failures.push(
+            `${file.name}: STORAGE UPLOAD FAILED - ${uploadError.message}`
+          );
+          completedCount += 1;
+          setUploadProgress({ done: completedCount, total: files.length });
+          continue;
+        }
+
+        if (thumbBlob) {
+          await supabase.storage
+            .from("event-photos")
+            .upload(thumbPath, thumbBlob, {
+              contentType: thumbBlob.type || "image/webp",
+              upsert: false,
+            });
+        }
+
+        const { error: recordError } = await supabase.from("event_photos").insert({
+          event_id: targetEvent.id,
+          storage_path: storagePath,
+          file_name: file.name,
+          mime_type: file.type,
+          size_bytes: file.size,
+        });
+
+        if (recordError) {
+          await supabase.storage
+            .from("event-photos")
+            .remove([storagePath, thumbPath]);
+
+          failures.push(
+            `${file.name}: PHOTO DATABASE INSERT FAILED - ${recordError.message}`
+          );
+          completedCount += 1;
+          setUploadProgress({ done: completedCount, total: files.length });
+          continue;
+        }
+
+        uploadedCount += 1;
+        completedCount += 1;
+        setUploadProgress({ done: completedCount, total: files.length });
       }
-
-      const { error: recordError } = await supabase.from("event_photos").insert({
-        event_id: photoEvent.id,
-        storage_path: storagePath,
-        file_name: file.name,
-        mime_type: file.type,
-        size_bytes: file.size,
-      });
-
-      if (recordError) {
-
-        await supabase.storage
-          .from("event-photos")
-          .remove([storagePath, thumbPath]);
-
-        failures.push(
-          `${file.name}: PHOTO DATABASE INSERT FAILED - ${recordError.message}`
-        );
-        setUploadProgress({ done: i + 1, total: files.length });
-        continue;
-      }
-      uploadedCount += 1;
-      setUploadProgress({ done: i + 1, total: files.length });
     }
 
-    await loadEventPhotos(photoEvent);
+    const workerCount = Math.min(4, files.length);
+    await Promise.all(Array.from({ length: workerCount }, () => processNextFile()));
+
+    await loadEventPhotos(targetEvent);
     setUploadingPhotos(false);
     setUploadProgress(null);
 
@@ -711,28 +779,28 @@ function StudioDashboard({
   }
 
   return (
-    <div className="min-h-screen bg-[#faf8f5] text-stone-900">
+    <div className="min-h-screen bg-slate-50 text-slate-900">
       <div className="flex min-h-screen">
 
         {/* SIDEBAR (DESKTOP) */}
-        <aside className="hidden w-64 shrink-0 flex-col border-r border-stone-200/80 bg-white p-5 md:flex">
+        <aside className="hidden w-64 shrink-0 flex-col bg-slate-950 p-5 text-white md:flex">
 
           <div className="flex items-center gap-3 px-2 py-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-900 text-white shadow-sm">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/30">
               <Camera size={21} />
             </div>
 
             <div className="min-w-0">
-              <h1 className="truncate font-serif text-xl font-bold tracking-tight text-stone-900">
+              <h1 className="truncate font-serif text-xl font-bold tracking-tight text-white">
                 {studioName || "StudioSelect"}
               </h1>
-              <p className="text-xs text-stone-500">
+              <p className="text-xs text-slate-400">
                 Studio workspace
               </p>
             </div>
           </div>
 
-          <p className="mb-3 mt-10 px-3 text-[11px] font-semibold uppercase tracking-widest text-stone-400">
+          <p className="mb-3 mt-10 px-3 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
             Workspace
           </p>
 
@@ -751,8 +819,8 @@ function StudioDashboard({
                   setNotice("");
                 }}
                 className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${activePage === label
-                  ? "bg-stone-900 text-white shadow-sm"
-                  : "text-stone-600 hover:bg-stone-100/80 hover:text-stone-900"
+                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                  : "text-slate-400 hover:bg-slate-900 hover:text-white"
                   }`}
               >
                 <Icon size={18} />
@@ -761,11 +829,11 @@ function StudioDashboard({
             ))}
           </nav>
 
-          <div className="mt-auto rounded-2xl border border-stone-200/70 bg-[#faf8f5] p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+          <div className="mt-auto rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-400">
               Client Proofing
             </p>
-            <p className="mt-1 text-xs leading-5 text-stone-500">
+            <p className="mt-1 text-xs leading-5 text-slate-400">
               Private galleries with optimized thumbnails &amp; CSV exports.
             </p>
           </div>
@@ -872,7 +940,7 @@ function StudioDashboard({
 
               <button
                 onClick={() => openCreateForm()}
-                className="flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700"
+                className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 hover:bg-indigo-700"
               >
                 <Plus size={17} />
                 <span className="hidden sm:inline">
@@ -1013,6 +1081,7 @@ function StudioDashboard({
                     title="Total events"
                     value={events.length}
                     detail="Across your workspace"
+                    tone="indigo"
                     icon={<CalendarDays size={20} />}
                   />
 
@@ -1020,6 +1089,7 @@ function StudioDashboard({
                     title="Active events"
                     value={activeEvents}
                     detail="Not yet completed"
+                    tone="sky"
                     icon={<Clock3 size={20} />}
                   />
 
@@ -1027,6 +1097,7 @@ function StudioDashboard({
                     title="Awaiting selections"
                     value={pendingEvents}
                     detail="Selection limit not reached"
+                    tone="amber"
                     icon={<CheckCircle2 size={20} />}
                   />
 
@@ -1062,8 +1133,8 @@ function StudioDashboard({
                             onClick={() => setStatusFilter(tab)}
                             className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                               statusFilter === tab
-                                ? "bg-zinc-900 text-white"
-                                : "border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100"
+                                ? "bg-indigo-600 text-white shadow-sm"
+                                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
                             }`}
                           >
                             {tab}
@@ -1266,37 +1337,55 @@ function StudioDashboard({
 
               </>
             ) : activePage === "Photo galleries" ? (
-              <PhotoGalleriesPage
-                events={events}
-                onManagePhotos={(summary) => {
-                  const full = events.find((item) => item.id === summary.id);
-                  if (full) openPhotoManager(full);
-                }}
-                onViewSelections={(summary) => {
-                  const full = events.find((item) => item.id === summary.id);
-                  if (full) setSelectionEvent(full);
-                }}
-                onShareLink={(summary) => {
-                  const full = events.find((item) => item.id === summary.id);
-                  if (full) openGalleryLinkModal(full);
-                }}
-                onCreateEvent={() => openCreateForm()}
-              />
-            ) : activePage === "Clients" ? (
-              <ClientsPage
-                events={events}
-                onNewEventForClient={(clientName, email) =>
-                  openCreateForm(clientName, email)
+              <Suspense
+                fallback={
+                  <div className="h-48 animate-pulse rounded-2xl bg-white p-6" />
                 }
-              />
+              >
+                <PhotoGalleriesPage
+                  events={events}
+                  onManagePhotos={(summary) => {
+                    const full = events.find((item) => item.id === summary.id);
+                    if (full) openPhotoManager(full);
+                  }}
+                  onViewSelections={(summary) => {
+                    const full = events.find((item) => item.id === summary.id);
+                    if (full) setSelectionEvent(full);
+                  }}
+                  onShareLink={(summary) => {
+                    const full = events.find((item) => item.id === summary.id);
+                    if (full) openGalleryLinkModal(full);
+                  }}
+                  onCreateEvent={() => openCreateForm()}
+                />
+              </Suspense>
+            ) : activePage === "Clients" ? (
+              <Suspense
+                fallback={
+                  <div className="h-48 animate-pulse rounded-2xl bg-white p-6" />
+                }
+              >
+                <ClientsPage
+                  events={events}
+                  onNewEventForClient={(clientName, email) =>
+                    openCreateForm(clientName, email)
+                  }
+                />
+              </Suspense>
             ) : (
-              <SettingsPage
-                studioId={studioId}
-                studioName={studioName}
-                userEmail={userEmail}
-                onStudioNameUpdated={onStudioNameUpdated}
-                onSignOut={onSignOut}
-              />
+              <Suspense
+                fallback={
+                  <div className="h-48 animate-pulse rounded-2xl bg-white p-6" />
+                }
+              >
+                <SettingsPage
+                  studioId={studioId}
+                  studioName={studioName}
+                  userEmail={userEmail}
+                  onStudioNameUpdated={onStudioNameUpdated}
+                  onSignOut={onSignOut}
+                />
+              </Suspense>
             )}
 
           </div>
@@ -1419,8 +1508,8 @@ function StudioDashboard({
                   <div className="mt-4 flex justify-center">
                     <button
                       type="button"
-                      onClick={() => setVisiblePhotoCount((count) => count + 48)}
-                      className="rounded-xl border border-zinc-200 px-4 py-2 text-sm font-semibold hover:bg-zinc-50"
+                      onClick={() => void loadMoreEventPhotos()}
+                      className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                     >
                       Load more photos ({eventPhotos.length - visiblePhotoCount} remaining)
                     </button>
@@ -1546,35 +1635,37 @@ function StudioDashboard({
 
       {/* CLIENT SELECTIONS VIEWER */}
       {selectionEvent && (
-        <SelectionViewerModal
-          event={selectionEvent}
-          studioId={studioId}
-          onClose={() => setSelectionEvent(null)}
-          onReopened={(reopenedId) => {
-            setEvents((previous) =>
-              previous.map((item) =>
-                item.id === reopenedId
+        <Suspense fallback={null}>
+          <SelectionViewerModal
+            event={selectionEvent}
+            studioId={studioId}
+            onClose={() => setSelectionEvent(null)}
+            onReopened={(reopenedId) => {
+              setEvents((previous) =>
+                previous.map((item) =>
+                  item.id === reopenedId
+                    ? {
+                        ...item,
+                        status: "In progress",
+                        dbStatus: "published",
+                        selectionSubmittedAt: null,
+                      }
+                    : item
+                )
+              );
+              setSelectionEvent((current) =>
+                current && current.id === reopenedId
                   ? {
-                      ...item,
+                      ...current,
                       status: "In progress",
                       dbStatus: "published",
                       selectionSubmittedAt: null,
                     }
-                  : item
-              )
-            );
-            setSelectionEvent((current) =>
-              current && current.id === reopenedId
-                ? {
-                    ...current,
-                    status: "In progress",
-                    dbStatus: "published",
-                    selectionSubmittedAt: null,
-                  }
-                : current
-            );
-          }}
-        />
+                  : current
+              );
+            }}
+          />
+        </Suspense>
       )}
 
       {/* CREATE EVENT MODAL */}
@@ -1757,35 +1848,43 @@ function StudioDashboard({
 // STATISTICS CARD
 // --------------------------------------------------
 
+const statToneStyles = {
+  indigo: "bg-indigo-50 text-indigo-600 ring-indigo-100",
+  sky: "bg-sky-50 text-sky-600 ring-sky-100",
+  amber: "bg-amber-50 text-amber-600 ring-amber-100",
+};
+
 function StatCard({
   title,
   value,
   detail,
   icon,
+  tone = "indigo",
 }: {
   title: string;
   value: number;
   detail: string;
   icon: React.ReactNode;
+  tone?: "indigo" | "sky" | "amber";
 }) {
   return (
-    <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs transition hover:border-stone-300">
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs transition hover:border-indigo-200">
 
       <div className="flex items-start justify-between">
-        <p className="text-sm font-medium text-stone-500">
+        <p className="text-sm font-medium text-slate-500">
           {title}
         </p>
 
-        <div className="rounded-xl bg-[#faf8f5] p-2.5 text-stone-700 ring-1 ring-stone-200/70">
+        <div className={`rounded-xl p-2.5 ring-1 ${statToneStyles[tone]}`}>
           {icon}
         </div>
       </div>
 
-      <p className="mt-4 text-3xl font-bold tabular-nums tracking-tight text-stone-900">
+      <p className="mt-4 text-3xl font-bold tabular-nums tracking-tight text-slate-900">
         {value}
       </p>
 
-      <p className="mt-1 text-xs text-stone-500">
+      <p className="mt-1 text-xs text-slate-500">
         {detail}
       </p>
 
@@ -1937,6 +2036,15 @@ export default function App() {
       setErrorMessage("Sign out failed: " + error.message);
     }
   }
+  const fullPageLoader = (label: string) => (
+    <main className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-6">
+      <div className="flex h-12 w-12 animate-pulse items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/25">
+        <Camera size={22} />
+      </div>
+      <p className="mt-4 text-sm font-medium text-slate-600">{label}</p>
+    </main>
+  );
+
   // Public client gallery route — does not require studio login.
   const galleryMatch = window.location.pathname.match(
     /^\/gallery\/([^/]+)\/?$/
@@ -1944,27 +2052,29 @@ export default function App() {
 
   if (galleryMatch) {
     return (
-      <ClientGallery
-        token={decodeURIComponent(galleryMatch[1])}
-      />
+      <Suspense fallback={fullPageLoader("Loading photo gallery...")}>
+        <ClientGallery
+          token={decodeURIComponent(galleryMatch[1])}
+        />
+      </Suspense>
     );
   }
   if (checkingAuth) {
-    return (
-      <main className="flex min-h-screen items-center justify-center">
-        Checking your login session...
-      </main>
-    );
+    return fullPageLoader("Checking your login session...");
   }
 
   if (!session) {
-    return <AuthPanel />;
+    return (
+      <Suspense fallback={fullPageLoader("Loading StudioSelect...")}>
+        <AuthPanel />
+      </Suspense>
+    );
   }
 
   if (errorMessage) {
     return (
       <main className="mx-auto max-w-lg p-10">
-        <h1 className="text-xl font-bold">
+        <h1 className="text-xl font-bold text-slate-900">
           Studio setup problem
         </h1>
 
@@ -1974,7 +2084,7 @@ export default function App() {
 
         <button
           onClick={() => void handleSignOut()}
-          className="mt-5 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white"
+          className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
         >
           Sign out
         </button>
@@ -1983,11 +2093,7 @@ export default function App() {
   }
 
   if (!studioReady || !studioId) {
-    return (
-      <main className="flex min-h-screen items-center justify-center">
-        Setting up your studio...
-      </main>
-    );
+    return fullPageLoader("Setting up your studio workspace...");
   }
 
   return (

@@ -91,26 +91,26 @@ export default function AuthPanel() {
   }
 
   return (
-    <main className="grid min-h-screen bg-[#faf8f5] lg:grid-cols-[1.15fr_1fr]">
+    <main className="grid min-h-screen bg-[#faf8ff] lg:grid-cols-[1.15fr_1fr]">
       {/* LEFT BRAND / VALUE PROP PANEL */}
-      <section className="relative hidden flex-col justify-between overflow-hidden bg-stone-950 p-12 text-white lg:flex">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-amber-500/10 blur-3xl" />
+      <section className="relative hidden flex-col justify-between overflow-hidden bg-[#1a0f2e] p-12 text-white lg:flex">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-violet-500/25 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-fuchsia-500/20 blur-3xl" />
 
         <div className="relative flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-stone-950 shadow-sm">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-600 text-white shadow-lg shadow-violet-600/35">
             <Camera size={22} />
           </div>
           <div>
             <p className="font-serif text-xl font-bold tracking-tight">StudioSelect</p>
-            <p className="text-xs text-stone-400">
+            <p className="text-xs text-purple-200/70">
               Album selection &amp; client proofing
             </p>
           </div>
         </div>
 
         <div className="relative my-auto max-w-xl py-10">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-800 bg-stone-900/80 px-3 py-1 text-xs font-medium text-emerald-400">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/15 px-3 py-1 text-xs font-medium text-violet-200">
             <Sparkles size={13} />
             Built for Indian photography studios &amp; labs
           </span>
@@ -119,7 +119,7 @@ export default function AuthPanel() {
             Turn chaotic WhatsApp photo approvals into a 5-minute workflow.
           </h1>
 
-          <p className="mt-4 text-base leading-7 text-zinc-400">
+          <p className="mt-4 text-base leading-7 text-purple-200/75">
             Upload event photos, set album selection limits, share a private
             gallery link, and export exact filenames for your editing team.
           </p>
@@ -127,12 +127,12 @@ export default function AuthPanel() {
           <div className="mt-10 space-y-5">
             {highlights.map(({ icon: Icon, title, detail }) => (
               <div key={title} className="flex items-start gap-4">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-emerald-400">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-400/20 bg-white/5 text-violet-300">
                   <Icon size={18} />
                 </div>
                 <div>
                   <h2 className="text-sm font-semibold text-white">{title}</h2>
-                  <p className="mt-1 text-sm leading-6 text-zinc-400">
+                  <p className="mt-1 text-sm leading-6 text-purple-200/70">
                     {detail}
                   </p>
                 </div>
@@ -141,26 +141,26 @@ export default function AuthPanel() {
           </div>
         </div>
 
-        <div className="relative flex items-center gap-2 text-xs text-zinc-500">
-          <CheckCircle2 size={14} className="text-emerald-500" />
+        <div className="relative flex items-center gap-2 text-xs text-purple-200/70">
+          <CheckCircle2 size={14} className="text-emerald-400" />
           <span>Private storage · Expiring links · No client app required</span>
         </div>
       </section>
 
       {/* RIGHT AUTH FORM PANEL */}
       <section className="flex items-center justify-center p-6 sm:p-10">
-        <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-7 shadow-sm sm:p-9">
+        <div className="w-full max-w-md rounded-2xl border border-purple-100 bg-white p-7 shadow-xl shadow-violet-950/5 sm:p-9">
           <div className="flex items-center gap-3 lg:hidden">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 text-white">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600 text-white">
               <Camera size={20} />
             </div>
             <div>
-              <p className="text-lg font-bold">StudioSelect</p>
-              <p className="text-xs text-zinc-500">Photography workspace</p>
+              <p className="text-lg font-bold text-slate-900">StudioSelect</p>
+              <p className="text-xs text-slate-500">Photography workspace</p>
             </div>
           </div>
 
-          <div className="mt-6 flex rounded-xl bg-zinc-100 p-1 lg:mt-0">
+          <div className="mt-6 flex rounded-xl bg-purple-50/80 p-1 lg:mt-0">
             <button
               type="button"
               onClick={() => {
@@ -170,8 +170,8 @@ export default function AuthPanel() {
               }}
               className={`flex-1 rounded-lg py-2 text-sm font-semibold transition ${
                 mode === "login"
-                  ? "bg-white text-zinc-900 shadow-sm"
-                  : "text-zinc-500 hover:text-zinc-800"
+                  ? "bg-white text-violet-700 shadow-sm"
+                  : "text-slate-500 hover:text-slate-800"
               }`}
             >
               Sign in
@@ -185,19 +185,19 @@ export default function AuthPanel() {
               }}
               className={`flex-1 rounded-lg py-2 text-sm font-semibold transition ${
                 mode === "signup"
-                  ? "bg-white text-zinc-900 shadow-sm"
-                  : "text-zinc-500 hover:text-zinc-800"
+                  ? "bg-white text-violet-700 shadow-sm"
+                  : "text-slate-500 hover:text-slate-800"
               }`}
             >
               Create studio
             </button>
           </div>
 
-          <h2 className="mt-6 text-2xl font-bold tracking-tight">
+          <h2 className="mt-6 text-2xl font-bold tracking-tight text-slate-900">
             {mode === "login" ? "Welcome back" : "Set up your studio"}
           </h2>
 
-          <p className="mt-1.5 text-sm text-zinc-500">
+          <p className="mt-1.5 text-sm text-slate-500">
             {mode === "login"
               ? "Sign in to manage your events and client album selections."
               : "Create your workspace in seconds and launch your first gallery."}
@@ -208,7 +208,7 @@ export default function AuthPanel() {
               <div>
                 <label
                   htmlFor="studioName"
-                  className="mb-1.5 block text-sm font-medium text-zinc-700"
+                  className="mb-1.5 block text-sm font-medium text-slate-700"
                 >
                   Studio name
                 </label>
@@ -220,7 +220,7 @@ export default function AuthPanel() {
                   maxLength={120}
                   autoComplete="organization"
                   placeholder="e.g. Shree Photography"
-                  className="w-full rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-violet-600 focus:ring-2 focus:ring-violet-600/15"
                 />
               </div>
             )}
@@ -228,7 +228,7 @@ export default function AuthPanel() {
             <div>
               <label
                 htmlFor="email"
-                className="mb-1.5 block text-sm font-medium text-zinc-700"
+                className="mb-1.5 block text-sm font-medium text-slate-700"
               >
                 Email address
               </label>
@@ -241,14 +241,14 @@ export default function AuthPanel() {
                 maxLength={254}
                 autoComplete="email"
                 placeholder="you@studio.com"
-                className="w-full rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-violet-600 focus:ring-2 focus:ring-violet-600/15"
               />
             </div>
 
             <div>
               <label
                 htmlFor="password"
-                className="mb-1.5 block text-sm font-medium text-zinc-700"
+                className="mb-1.5 block text-sm font-medium text-slate-700"
               >
                 Password
               </label>
@@ -264,7 +264,7 @@ export default function AuthPanel() {
                   mode === "login" ? "current-password" : "new-password"
                 }
                 placeholder="At least 8 characters"
-                className="w-full rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-violet-600 focus:ring-2 focus:ring-violet-600/15"
               />
             </div>
 
@@ -285,7 +285,7 @@ export default function AuthPanel() {
             <button
               type="submit"
               disabled={busy}
-              className="w-full rounded-xl bg-zinc-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50"
+              className="w-full rounded-xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-violet-600/25 transition hover:bg-violet-700 disabled:opacity-50"
             >
               {busy
                 ? "Please wait..."

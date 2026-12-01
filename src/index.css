@@ -7,8 +7,8 @@
 
 :root {
   font-family: var(--font-sans);
-  color: #181715;
-  background-color: #faf8f5;
+  color: #1e132d;
+  background-color: #faf8ff;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -23,8 +23,8 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background-color: #faf8f5;
-  color: #181715;
+  background-color: #faf8ff;
+  color: #1e132d;
 }
 
 button,

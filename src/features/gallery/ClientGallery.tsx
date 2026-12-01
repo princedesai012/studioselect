@@ -236,18 +236,18 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-[#faf8f5] px-4 py-8 sm:px-6 sm:py-10">
+      <main className="min-h-screen bg-[#faf8ff] px-4 py-8 sm:px-6 sm:py-10">
         <div className="mx-auto max-w-6xl space-y-6">
-          <div className="animate-pulse rounded-2xl border border-stone-200/80 bg-white p-6 shadow-sm">
-            <div className="h-3 w-32 rounded bg-stone-200" />
-            <div className="mt-3 h-8 w-64 rounded bg-stone-200" />
-            <div className="mt-5 h-2 w-full rounded-full bg-stone-100" />
+          <div className="animate-pulse rounded-2xl border border-purple-100 bg-white p-6 shadow-sm">
+            <div className="h-3 w-32 rounded bg-purple-100" />
+            <div className="mt-3 h-8 w-64 rounded bg-purple-100" />
+            <div className="mt-5 h-2 w-full rounded-full bg-purple-50" />
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {Array.from({ length: 8 }).map((_, i) => (
               <div
                 key={i}
-                className="aspect-square animate-pulse rounded-xl border border-stone-200/60 bg-stone-200/60"
+                className="aspect-square animate-pulse rounded-xl border border-purple-100/60 bg-purple-100/50"
               />
             ))}
           </div>
@@ -258,15 +258,15 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
 
   if (requiresPassword && !gallery) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#faf8f5] p-6">
-        <section className="animate-modal-in w-full max-w-sm rounded-2xl border border-stone-200 bg-white p-7 shadow-sm">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-stone-900 text-white">
+      <main className="flex min-h-screen items-center justify-center bg-[#faf8ff] p-6">
+        <section className="animate-modal-in w-full max-w-sm rounded-2xl border border-purple-100 bg-white p-7 shadow-xl shadow-violet-950/5">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-600 text-white shadow-sm shadow-violet-600/25">
             <Lock size={20} />
           </div>
-          <h1 className="mt-4 font-serif text-2xl font-bold text-stone-900">
+          <h1 className="mt-4 font-serif text-2xl font-bold text-slate-900">
             Private gallery
           </h1>
-          <p className="mt-1 text-sm text-stone-500">
+          <p className="mt-1 text-sm text-slate-500">
             Enter the password shared by your photography studio to view and
             select photos.
           </p>
@@ -294,7 +294,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
             )}
             <button
               type="submit"
-              className="w-full rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-800"
+              className="w-full rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700"
             >
               Unlock gallery
             </button>
@@ -330,20 +330,20 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
     lightboxIndex !== null ? displayedPhotos[lightboxIndex] ?? null : null;
 
   return (
-    <main className="min-h-screen bg-[#faf8f5] px-4 py-8 sm:px-6 sm:py-10">
+    <main className="min-h-screen bg-[#faf8ff] px-4 py-8 sm:px-6 sm:py-10">
       <div className="mx-auto max-w-6xl">
-        <header className="mb-8 rounded-2xl border border-stone-200/80 bg-white p-6 shadow-sm sm:p-8">
+        <header className="mb-8 rounded-2xl border border-purple-100 bg-white p-6 shadow-sm sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-stone-400">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-violet-600">
                 <Camera size={13} />
                 Client Album Proofing
               </p>
-              <h1 className="mt-2 font-serif text-3xl font-bold tracking-tight text-stone-900 sm:text-4xl">
+              <h1 className="mt-2 font-serif text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
                 {gallery.event.event_name}
               </h1>
               {gallery.event.event_date && (
-                <p className="mt-1 text-sm text-stone-500">
+                <p className="mt-1 text-sm text-slate-500">
                   {new Date(gallery.event.event_date).toLocaleDateString(undefined, {
                     year: "numeric",
                     month: "long",
@@ -358,7 +358,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                 Final selection submitted · Locked
               </span>
             ) : (
-              <span className="rounded-full bg-stone-100 px-3.5 py-1.5 text-xs font-semibold tabular-nums text-stone-700">
+              <span className="rounded-full bg-violet-50 px-3.5 py-1.5 text-xs font-semibold tabular-nums text-violet-700 ring-1 ring-violet-200/70">
                 {remainingCount} remaining
               </span>
             )}
@@ -366,23 +366,23 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
 
           <div className="mt-6">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="text-stone-500">
+              <span className="text-slate-500">
                 {gallery.photos.length} photos in gallery
               </span>
-              <span className="font-semibold tabular-nums text-stone-900">
+              <span className="font-semibold tabular-nums text-slate-900">
                 {selectedPhotoIds.length} / {gallery.event.selection_limit}{" "}
                 selected
               </span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-stone-100">
+            <div className="h-2 overflow-hidden rounded-full bg-purple-50">
               <div
-                className="h-full rounded-full bg-emerald-600 transition-all duration-300"
+                className="h-full rounded-full bg-violet-600 transition-all duration-300"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
           </div>
 
-          <p className="mt-4 text-sm text-stone-500">
+          <p className="mt-4 text-sm text-slate-500">
             {isLocked
               ? "Your final selection has been submitted. You can preview your chosen photos below."
               : "Tap Select on any photo to include it in your album, or tap the image to view full screen."}
@@ -399,8 +399,8 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                 }}
                 className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                   filterMode === "all"
-                    ? "bg-stone-900 text-white shadow-sm"
-                    : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+                    ? "bg-violet-600 text-white shadow-sm"
+                    : "border border-slate-200 bg-white text-slate-700 hover:bg-purple-50/50"
                 }`}
               >
                 All photos ({gallery.photos.length})
@@ -415,7 +415,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                 className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                   filterMode === "selected"
                     ? "bg-emerald-600 text-white shadow-sm"
-                    : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                 }`}
               >
                 Selected only ({selectedPhotoIds.length})
@@ -549,7 +549,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                 type="button"
                 disabled={saving || selectedPhotoIds.length === 0}
                 onClick={() => void saveSelection("submit")}
-                className="flex-1 rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+                className="flex-1 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-violet-600/25 hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
               >
                 {saving ? "Please wait..." : "Submit Final Selection"}
               </button>
