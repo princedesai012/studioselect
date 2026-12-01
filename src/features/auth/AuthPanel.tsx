@@ -91,31 +91,31 @@ export default function AuthPanel() {
   }
 
   return (
-    <main className="grid min-h-screen bg-zinc-50 lg:grid-cols-[1.15fr_1fr]">
+    <main className="grid min-h-screen bg-[#faf8f5] lg:grid-cols-[1.15fr_1fr]">
       {/* LEFT BRAND / VALUE PROP PANEL */}
-      <section className="relative hidden flex-col justify-between overflow-hidden bg-zinc-950 p-12 text-white lg:flex">
+      <section className="relative hidden flex-col justify-between overflow-hidden bg-stone-950 p-12 text-white lg:flex">
         <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-amber-500/10 blur-3xl" />
 
         <div className="relative flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-zinc-950 shadow-sm">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-stone-950 shadow-sm">
             <Camera size={22} />
           </div>
           <div>
-            <p className="text-lg font-bold tracking-tight">StudioSelect</p>
-            <p className="text-xs text-zinc-400">
+            <p className="font-serif text-xl font-bold tracking-tight">StudioSelect</p>
+            <p className="text-xs text-stone-400">
               Album selection &amp; client proofing
             </p>
           </div>
         </div>
 
         <div className="relative my-auto max-w-xl py-10">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/80 px-3 py-1 text-xs font-medium text-emerald-400">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-800 bg-stone-900/80 px-3 py-1 text-xs font-medium text-emerald-400">
             <Sparkles size={13} />
             Built for Indian photography studios &amp; labs
           </span>
 
-          <h1 className="mt-5 text-4xl font-bold leading-tight tracking-tight">
+          <h1 className="mt-5 font-serif text-4xl font-bold leading-tight tracking-tight xl:text-5xl">
             Turn chaotic WhatsApp photo approvals into a 5-minute workflow.
           </h1>
 

@@ -236,24 +236,37 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-zinc-50 p-6 text-zinc-600">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-900 text-white">
-          <Camera size={20} />
+      <main className="min-h-screen bg-[#faf8f5] px-4 py-8 sm:px-6 sm:py-10">
+        <div className="mx-auto max-w-6xl space-y-6">
+          <div className="animate-pulse rounded-2xl border border-stone-200/80 bg-white p-6 shadow-sm">
+            <div className="h-3 w-32 rounded bg-stone-200" />
+            <div className="mt-3 h-8 w-64 rounded bg-stone-200" />
+            <div className="mt-5 h-2 w-full rounded-full bg-stone-100" />
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div
+                key={i}
+                className="aspect-square animate-pulse rounded-xl border border-stone-200/60 bg-stone-200/60"
+              />
+            ))}
+          </div>
         </div>
-        <p className="mt-3 text-sm font-medium">Loading your photo gallery...</p>
       </main>
     );
   }
 
   if (requiresPassword && !gallery) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-zinc-50 p-6">
-        <section className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-7 shadow-sm">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-900 text-white">
+      <main className="flex min-h-screen items-center justify-center bg-[#faf8f5] p-6">
+        <section className="animate-modal-in w-full max-w-sm rounded-2xl border border-stone-200 bg-white p-7 shadow-sm">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-stone-900 text-white">
             <Lock size={20} />
           </div>
-          <h1 className="mt-4 text-xl font-bold">Password protected gallery</h1>
-          <p className="mt-1 text-sm text-zinc-500">
+          <h1 className="mt-4 font-serif text-2xl font-bold text-stone-900">
+            Private gallery
+          </h1>
+          <p className="mt-1 text-sm text-stone-500">
             Enter the password shared by your photography studio to view and
             select photos.
           </p>
@@ -317,61 +330,66 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
     lightboxIndex !== null ? displayedPhotos[lightboxIndex] ?? null : null;
 
   return (
-    <main className="min-h-screen bg-zinc-50 px-4 py-8 sm:px-6 sm:py-10">
+    <main className="min-h-screen bg-[#faf8f5] px-4 py-8 sm:px-6 sm:py-10">
       <div className="mx-auto max-w-6xl">
-        <header className="mb-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <header className="mb-8 rounded-2xl border border-stone-200/80 bg-white p-6 shadow-sm sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                Client Photo Selection
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-stone-400">
+                <Camera size={13} />
+                Client Album Proofing
               </p>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
+              <h1 className="mt-2 font-serif text-3xl font-bold tracking-tight text-stone-900 sm:text-4xl">
                 {gallery.event.event_name}
               </h1>
               {gallery.event.event_date && (
-                <p className="mt-1 text-sm text-zinc-500">
-                  {new Date(gallery.event.event_date).toLocaleDateString()}
+                <p className="mt-1 text-sm text-stone-500">
+                  {new Date(gallery.event.event_date).toLocaleDateString(undefined, {
+                    year: "numeric",
+                    month: "long",
+                    day: "numeric",
+                  })}
                 </p>
               )}
             </div>
 
             {isLocked ? (
-              <span className="rounded-full bg-emerald-100 px-3.5 py-1.5 text-xs font-semibold text-emerald-800">
+              <span className="rounded-full bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
                 Final selection submitted · Locked
               </span>
             ) : (
-              <span className="rounded-full bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-700">
+              <span className="rounded-full bg-stone-100 px-3.5 py-1.5 text-xs font-semibold tabular-nums text-stone-700">
                 {remainingCount} remaining
               </span>
             )}
           </div>
 
-          <div className="mt-5">
+          <div className="mt-6">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="text-zinc-600">
+              <span className="text-stone-500">
                 {gallery.photos.length} photos in gallery
               </span>
-              <span className="font-semibold text-zinc-900">
+              <span className="font-semibold tabular-nums text-stone-900">
                 {selectedPhotoIds.length} / {gallery.event.selection_limit}{" "}
                 selected
               </span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-zinc-100">
+            <div className="h-2 overflow-hidden rounded-full bg-stone-100">
               <div
-                className="h-full rounded-full bg-emerald-600 transition-all"
+                className="h-full rounded-full bg-emerald-600 transition-all duration-300"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
           </div>
 
-          <p className="mt-4 text-sm text-zinc-500">
+          <p className="mt-4 text-sm text-stone-500">
             {isLocked
               ? "Your final selection has been submitted. You can preview your chosen photos below."
-              : "Tap the circle on any photo to select it, or tap the image to view full screen."}
+              : "Tap Select on any photo to include it in your album, or tap the image to view full screen."}
           </p>
 
           {gallery.photos.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-5 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -381,8 +399,8 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                 }}
                 className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                   filterMode === "all"
-                    ? "bg-zinc-900 text-white"
-                    : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"
+                    ? "bg-stone-900 text-white shadow-sm"
+                    : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
                 }`}
               >
                 All photos ({gallery.photos.length})
@@ -396,8 +414,8 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                 }}
                 className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                   filterMode === "selected"
-                    ? "bg-emerald-600 text-white"
-                    : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"
+                    ? "bg-emerald-600 text-white shadow-sm"
+                    : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
                 }`}
               >
                 Selected only ({selectedPhotoIds.length})
@@ -550,15 +568,16 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
           role="dialog"
           aria-modal="true"
           aria-label={lightboxPhoto.file_name}
-          className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white"
+          className="fixed inset-0 z-50 flex flex-col bg-stone-950/95 text-white backdrop-blur-sm"
         >
-          <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-6">
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">
                 {lightboxPhoto.file_name}
               </p>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs tabular-nums text-stone-400">
                 {lightboxIndex + 1} of {displayedPhotos.length}
+                <span className="hidden sm:inline"> · ← → to navigate · Esc to close</span>
               </p>
             </div>
 

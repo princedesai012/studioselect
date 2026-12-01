@@ -90,10 +90,19 @@ type EventPhoto = {
   signedUrl: string | null;
 };
 
-const statusStyles: Record<EventStatus, string> = {
-  "In progress": "bg-blue-50 text-blue-700",
-  "Awaiting selection": "bg-amber-50 text-amber-700",
-  Completed: "bg-emerald-50 text-emerald-700",
+const statusStyles: Record<EventStatus, { pill: string; dot: string }> = {
+  "In progress": {
+    pill: "bg-sky-50 text-sky-800 ring-1 ring-sky-200/80",
+    dot: "bg-sky-500",
+  },
+  "Awaiting selection": {
+    pill: "bg-amber-50 text-amber-800 ring-1 ring-amber-200/80",
+    dot: "bg-amber-500",
+  },
+  Completed: {
+    pill: "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80",
+    dot: "bg-emerald-500",
+  },
 };
 
 function mapDatabaseEvent(
@@ -702,28 +711,28 @@ function StudioDashboard({
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f7f8] text-zinc-900">
+    <div className="min-h-screen bg-[#faf8f5] text-stone-900">
       <div className="flex min-h-screen">
 
         {/* SIDEBAR (DESKTOP) */}
-        <aside className="hidden w-64 shrink-0 flex-col border-r border-zinc-200 bg-white p-5 md:flex">
+        <aside className="hidden w-64 shrink-0 flex-col border-r border-stone-200/80 bg-white p-5 md:flex">
 
           <div className="flex items-center gap-3 px-2 py-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 text-white">
-              <Camera size={22} />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-900 text-white shadow-sm">
+              <Camera size={21} />
             </div>
 
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold tracking-tight">
+              <h1 className="truncate font-serif text-xl font-bold tracking-tight text-stone-900">
                 {studioName || "StudioSelect"}
               </h1>
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-stone-500">
                 Studio workspace
               </p>
             </div>
           </div>
 
-          <p className="mb-3 mt-10 px-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+          <p className="mb-3 mt-10 px-3 text-[11px] font-semibold uppercase tracking-widest text-stone-400">
             Workspace
           </p>
 
@@ -741,9 +750,9 @@ function StudioDashboard({
                   setActivePage(label);
                   setNotice("");
                 }}
-                className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${activePage === label
-                  ? "bg-zinc-900 text-white"
-                  : "text-zinc-600 hover:bg-zinc-100"
+                className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${activePage === label
+                  ? "bg-stone-900 text-white shadow-sm"
+                  : "text-stone-600 hover:bg-stone-100/80 hover:text-stone-900"
                   }`}
               >
                 <Icon size={18} />
@@ -752,12 +761,12 @@ function StudioDashboard({
             ))}
           </nav>
 
-          <div className="mt-auto rounded-2xl bg-zinc-50 p-4">
-            <p className="text-sm font-semibold">
-              Your workspace
+          <div className="mt-auto rounded-2xl border border-stone-200/70 bg-[#faf8f5] p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              Client Proofing
             </p>
-            <p className="mt-1 text-xs leading-5 text-zinc-500">
-              Your events are securely stored in your studio database.
+            <p className="mt-1 text-xs leading-5 text-stone-500">
+              Private galleries with optimized thumbnails &amp; CSV exports.
             </p>
           </div>
         </aside>
@@ -976,7 +985,7 @@ function StudioDashboard({
                       Your photography workspace
                     </p>
 
-                    <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+                    <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight text-stone-900 sm:text-4xl">
                       {activePage === "Dashboard"
                         ? "Your studio at a glance"
                         : "All events"}
@@ -1087,8 +1096,21 @@ function StudioDashboard({
                     </div>
 
                     {loadingEvents ? (
-                      <div className="p-10 text-center text-sm text-zinc-500">
-                        Loading your events...
+                      <div className="divide-y divide-stone-100">
+                        {Array.from({ length: 4 }).map((_, i) => (
+                          <div key={i} className="flex animate-pulse items-center justify-between gap-4 p-5">
+                            <div className="flex items-center gap-3">
+                              <div className="h-11 w-11 rounded-xl bg-stone-200/70" />
+                              <div>
+                                <div className="h-4 w-36 rounded bg-stone-200/70" />
+                                <div className="mt-2 h-3 w-24 rounded bg-stone-100" />
+                              </div>
+                            </div>
+                            <div className="hidden h-4 w-24 rounded bg-stone-100 md:block" />
+                            <div className="hidden h-4 w-28 rounded bg-stone-100 md:block" />
+                            <div className="h-7 w-28 rounded-full bg-stone-100" />
+                          </div>
+                        ))}
                       </div>
                     ) : (
                       <>
@@ -1157,8 +1179,11 @@ function StudioDashboard({
 
                               <div>
                                 <span
-                                  className={`inline-flex rounded-full px-3 py-1.5 text-xs font-medium ${statusStyles[event.status]}`}
+                                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${statusStyles[event.status].pill}`}
                                 >
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full ${statusStyles[event.status].dot}`}
+                                  />
                                   {event.status}
                                 </span>
                               </div>
@@ -1744,23 +1769,23 @@ function StatCard({
   icon: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-zinc-200 bg-white p-5">
+    <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs transition hover:border-stone-300">
 
       <div className="flex items-start justify-between">
-        <p className="text-sm font-medium text-zinc-500">
+        <p className="text-sm font-medium text-stone-500">
           {title}
         </p>
 
-        <div className="rounded-xl bg-zinc-100 p-2.5 text-zinc-700">
+        <div className="rounded-xl bg-[#faf8f5] p-2.5 text-stone-700 ring-1 ring-stone-200/70">
           {icon}
         </div>
       </div>
 
-      <p className="mt-4 text-3xl font-bold tracking-tight">
+      <p className="mt-4 text-3xl font-bold tabular-nums tracking-tight text-stone-900">
         {value}
       </p>
 
-      <p className="mt-1 text-xs text-zinc-500">
+      <p className="mt-1 text-xs text-stone-500">
         {detail}
       </p>
 
