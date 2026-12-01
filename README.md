@@ -1,32 +1,35 @@
-# React + TypeScript + Vite
+# StudioSelect
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Photo selection, album approvals, and client proofing for photography studios.
 
-Currently, two official plugins are available:
+## Tech Stack
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Lucide Icons
+- **Backend:** Supabase (Auth, PostgreSQL with RLS, Storage, Edge Functions)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Local Development
 
-## React Compiler
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Configure `.env.local` with your Supabase project credentials:
+   ```env
+   VITE_SUPABASE_URL=your_supabase_url
+   VITE_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+   ```
+3. Start the dev server:
+   ```bash
+   npm run dev
+   ```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Scripts
+- `npm run dev` — Start Vite dev server
+- `npm run build` — Type-check (`tsc -b`) and build for production
+- `npm run lint` — Run Oxlint
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Supabase Schema & Edge Functions
+Database migrations and Edge Functions are tracked under `supabase/`:
+- `supabase/migrations/` — PostgreSQL schema & gallery link security columns
+- `supabase/functions/generate-gallery-link/` — Generates private gallery tokens (with optional password & expiry)
+- `supabase/functions/client-gallery/` — Serves private client galleries & thumbnail signed URLs
+- `supabase/functions/manage-client-selection/` — Saves draft selections and locks final submissions

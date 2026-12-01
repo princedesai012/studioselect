@@ -1,10 +1,15 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import AuthPanel from "./features/auth/AuthPanel";
 import SelectionViewerModal from "./features/events/SelectionViewerModal";
+import {
+  ClientsPage,
+  PhotoGalleriesPage,
+  SettingsPage,
+} from "./features/workspace/WorkspacePages";
 import {
   createImageThumbnail,
   getThumbnailStoragePath,
@@ -33,6 +38,7 @@ import {
   ListChecks,
   MessageCircle,
   Lock,
+  Menu,
 } from "lucide-react";
 
 // Database status values are mapped to dashboard labels.
@@ -50,6 +56,7 @@ type DatabaseEventStatus =
 type StudioEvent = {
   id: string;
   client: string;
+  clientEmail: string | null;
   title: string;
   date: string;
   selected: number;
@@ -106,6 +113,7 @@ function mapDatabaseEvent(
   return {
     id: row.id,
     client: row.client_name,
+    clientEmail: row.client_email ?? null,
     title: row.event_name,
     date: row.event_date ?? "",
     selected: selectedCount,
@@ -123,15 +131,22 @@ function mapDatabaseEvent(
 function StudioDashboard({
   onSignOut,
   studioId,
+  studioName,
+  userEmail,
+  onStudioNameUpdated,
 }: {
   onSignOut: () => Promise<void>;
   studioId: string;
+  studioName: string;
+  userEmail: string;
+  onStudioNameUpdated: (nextName: string) => void;
 }) {
   const [events, setEvents] = useState<StudioEvent[]>([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [savingEvent, setSavingEvent] = useState(false);
 
   const [activePage, setActivePage] = useState("Dashboard");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingEvent, setEditingEvent] = useState<StudioEvent | null>(null);
@@ -147,6 +162,7 @@ function StudioDashboard({
   const [photoMessageError, setPhotoMessageError] = useState(false);
 
   const [client, setClient] = useState("");
+  const [clientEmail, setClientEmail] = useState("");
   const [eventTitle, setEventTitle] = useState("Wedding");
   const [date, setDate] = useState("");
   const [limit, setLimit] = useState("100");
@@ -259,6 +275,7 @@ function StudioDashboard({
 
     const values = {
       client_name: client.trim(),
+      client_email: clientEmail.trim() || null,
       event_name: eventTitle.trim(),
       event_date: date,
       selection_limit: safeLimit,
@@ -269,7 +286,7 @@ function StudioDashboard({
         .eq("id", editingEvent.id).eq("studio_id", studioId)
         .select("id, studio_id, client_name, client_email, event_name, event_date, selection_limit, status, selection_submitted_at, created_at").single()
       : await supabase.from("events").insert({
-        ...values, studio_id: studioId, client_email: null, status: "draft",
+        ...values, studio_id: studioId, status: "draft",
       })
         .select("id, studio_id, client_name, client_email, event_name, event_date, selection_limit, status, selection_submitted_at, created_at").single();
 
@@ -304,9 +321,13 @@ function StudioDashboard({
     closeEventForm();
   }
 
-  function openCreateForm() {
+  function openCreateForm(
+    prefillClient = "",
+    prefillEmail: string | null = null
+  ) {
     setEditingEvent(null);
-    setClient("");
+    setClient(prefillClient);
+    setClientEmail(prefillEmail ?? "");
     setEventTitle("Wedding");
     setDate("");
     setLimit("100");
@@ -317,6 +338,7 @@ function StudioDashboard({
   function openEditForm(event: StudioEvent) {
     setEditingEvent(event);
     setClient(event.client);
+    setClientEmail(event.clientEmail ?? "");
     setEventTitle(event.title);
     setDate(event.date);
     setLimit(String(event.limit));
@@ -328,6 +350,7 @@ function StudioDashboard({
     setShowForm(false);
     setEditingEvent(null);
     setClient("");
+    setClientEmail("");
     setEventTitle("Wedding");
     setDate("");
     setLimit("100");
@@ -596,13 +619,27 @@ function StudioDashboard({
 
   async function deleteEvent(event: StudioEvent) {
     const confirmed = window.confirm(
-      `Delete the event for ${event.client} (${event.title})? This cannot be undone.`
+      `Delete the event for ${event.client} (${event.title})? This will also remove its uploaded photos and cannot be undone.`
     );
     if (!confirmed) return;
 
     setDeletingEventId(event.id);
     setNotice("");
     setNoticeError(false);
+
+    const { data: eventPhotoRows } = await supabase
+      .from("event_photos")
+      .select("storage_path")
+      .eq("event_id", event.id);
+
+    const pathsToRemove = (eventPhotoRows ?? []).flatMap((row) => {
+      const storagePath = row.storage_path as string;
+      return [storagePath, getThumbnailStoragePath(storagePath)];
+    });
+
+    if (pathsToRemove.length > 0) {
+      await supabase.storage.from("event-photos").remove(pathsToRemove);
+    }
 
     const { error } = await supabase.from("events").delete()
       .eq("id", event.id).eq("studio_id", studioId);
@@ -615,14 +652,14 @@ function StudioDashboard({
     }
 
     setEvents(previous => previous.filter(item => item.id !== event.id));
-    setNotice("Event successfully deleted.");
+    setNotice("Event and associated photos successfully deleted.");
   }
 
   return (
     <div className="min-h-screen bg-[#f7f7f8] text-zinc-900">
       <div className="flex min-h-screen">
 
-        {/* SIDEBAR */}
+        {/* SIDEBAR (DESKTOP) */}
         <aside className="hidden w-64 shrink-0 flex-col border-r border-zinc-200 bg-white p-5 md:flex">
 
           <div className="flex items-center gap-3 px-2 py-3">
@@ -630,9 +667,9 @@ function StudioDashboard({
               <Camera size={22} />
             </div>
 
-            <div>
-              <h1 className="text-lg font-bold tracking-tight">
-                StudioSelect
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-bold tracking-tight">
+                {studioName || "StudioSelect"}
               </h1>
               <p className="text-xs text-zinc-500">
                 Studio workspace
@@ -679,15 +716,83 @@ function StudioDashboard({
           </div>
         </aside>
 
+        {/* MOBILE NAVIGATION DRAWER */}
+        {mobileNavOpen && (
+          <div
+            className="fixed inset-0 z-50 flex bg-black/40 md:hidden"
+            onClick={() => setMobileNavOpen(false)}
+          >
+            <aside
+              className="flex w-72 max-w-[85vw] flex-col bg-white p-5 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-1 py-2">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-white">
+                    <Camera size={19} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-base font-bold">
+                      {studioName || "StudioSelect"}
+                    </p>
+                    <p className="text-xs text-zinc-500">Studio workspace</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close navigation menu"
+                  onClick={() => setMobileNavOpen(false)}
+                  className="rounded-lg p-2 hover:bg-zinc-100"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <nav className="mt-6 space-y-1">
+                {[
+                  { label: "Dashboard", icon: LayoutDashboard },
+                  { label: "Events", icon: CalendarDays },
+                  { label: "Photo galleries", icon: Images },
+                  { label: "Clients", icon: Users },
+                  { label: "Settings", icon: Settings },
+                ].map(({ label, icon: Icon }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => {
+                      setActivePage(label);
+                      setNotice("");
+                      setMobileNavOpen(false);
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
+                      activePage === label
+                        ? "bg-zinc-900 text-white"
+                        : "text-zinc-600 hover:bg-zinc-100"
+                    }`}
+                  >
+                    <Icon size={18} />
+                    {label}
+                  </button>
+                ))}
+              </nav>
+            </aside>
+          </div>
+        )}
+
         {/* MAIN CONTENT */}
         <main className="min-w-0 flex-1">
 
           <header className="flex items-center justify-between gap-3 border-b border-zinc-200 bg-white px-5 py-4 sm:px-8">
 
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-900 text-white md:hidden">
-                <Camera size={19} />
-              </div>
+              <button
+                type="button"
+                aria-label="Open navigation menu"
+                onClick={() => setMobileNavOpen(true)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 text-zinc-700 hover:bg-zinc-50 md:hidden"
+              >
+                <Menu size={19} />
+              </button>
 
               <div>
                 <p className="text-xs text-zinc-500">
@@ -711,7 +816,7 @@ function StudioDashboard({
               </button>
 
               <button
-                onClick={openCreateForm}
+                onClick={() => openCreateForm()}
                 className="flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700"
               >
                 <Plus size={17} />
@@ -837,7 +942,7 @@ function StudioDashboard({
                   </div>
 
                   <button
-                    onClick={openCreateForm}
+                    onClick={() => openCreateForm()}
                     className="flex w-fit items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-zinc-50"
                   >
                     <Plus size={17} />
@@ -1063,39 +1168,38 @@ function StudioDashboard({
                 </section>
 
               </>
+            ) : activePage === "Photo galleries" ? (
+              <PhotoGalleriesPage
+                events={events}
+                onManagePhotos={(summary) => {
+                  const full = events.find((item) => item.id === summary.id);
+                  if (full) openPhotoManager(full);
+                }}
+                onViewSelections={(summary) => {
+                  const full = events.find((item) => item.id === summary.id);
+                  if (full) setSelectionEvent(full);
+                }}
+                onShareLink={(summary) => {
+                  const full = events.find((item) => item.id === summary.id);
+                  if (full) openGalleryLinkModal(full);
+                }}
+                onCreateEvent={() => openCreateForm()}
+              />
+            ) : activePage === "Clients" ? (
+              <ClientsPage
+                events={events}
+                onNewEventForClient={(clientName, email) =>
+                  openCreateForm(clientName, email)
+                }
+              />
             ) : (
-
-              <div className="rounded-2xl border border-zinc-200 bg-white p-8 sm:p-12">
-
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-100">
-                  {activePage === "Photo galleries" ? (
-                    <Images />
-                  ) : activePage === "Clients" ? (
-                    <Users />
-                  ) : (
-                    <Settings />
-                  )}
-                </div>
-
-                <h2 className="mt-5 text-xl font-bold">
-                  {activePage}
-                </h2>
-
-                <p className="mt-2 max-w-lg text-sm leading-6 text-zinc-500">
-                  This section is planned for a later development step.
-                  For now, you can manage your events from the Dashboard
-                  and Events sections.
-                </p>
-
-                <button
-                  onClick={() => setActivePage("Dashboard")}
-                  className="mt-5 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white"
-                >
-                  Back to dashboard
-                </button>
-
-              </div>
-
+              <SettingsPage
+                studioId={studioId}
+                studioName={studioName}
+                userEmail={userEmail}
+                onStudioNameUpdated={onStudioNameUpdated}
+                onSignOut={onSignOut}
+              />
             )}
 
           </div>
@@ -1407,6 +1511,25 @@ function StudioDashboard({
 
               <div>
                 <label
+                  htmlFor="clientEmail"
+                  className="mb-1.5 block text-sm font-medium"
+                >
+                  Client email (optional)
+                </label>
+
+                <input
+                  id="clientEmail"
+                  type="email"
+                  maxLength={254}
+                  value={clientEmail}
+                  onChange={(e) => setClientEmail(e.target.value)}
+                  placeholder="client@example.com"
+                  className="w-full rounded-xl border border-zinc-200 px-3 py-3 text-sm outline-none focus:border-zinc-500"
+                />
+              </div>
+
+              <div>
+                <label
                   htmlFor="eventTitle"
                   className="mb-1.5 block text-sm font-medium"
                 >
@@ -1575,54 +1698,57 @@ function ClientGallery({ token }: ClientGalleryProps) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  async function fetchGallery(passwordAttempt?: string): Promise<void> {
-    setLoading(true);
-    setError("");
+  const fetchGallery = useCallback(
+    async (passwordAttempt?: string): Promise<void> => {
+      setLoading(true);
+      setError("");
 
-    const { data, error: functionError } = await supabase.functions.invoke(
-      "client-gallery",
-      {
-        body: {
-          token,
-          ...(passwordAttempt ? { password: passwordAttempt } : {}),
-        },
+      const { data, error: functionError } = await supabase.functions.invoke(
+        "client-gallery",
+        {
+          body: {
+            token,
+            ...(passwordAttempt ? { password: passwordAttempt } : {}),
+          },
+        }
+      );
+
+      if (functionError) {
+        setError(functionError.message || "Unable to load this gallery.");
+        setLoading(false);
+        return;
       }
-    );
 
-    if (functionError) {
-      setError(functionError.message || "Unable to load this gallery.");
-      setLoading(false);
-      return;
-    }
+      if (data?.requires_password) {
+        setRequiresPassword(true);
+        if (passwordAttempt) {
+          setError(data?.error || "Incorrect gallery password.");
+        }
+        setLoading(false);
+        return;
+      }
 
-    if (data?.requires_password) {
-      setRequiresPassword(true);
+      if (!data?.event || !Array.isArray(data.photos)) {
+        setError(data?.error || "Gallery link is invalid or unavailable.");
+        setLoading(false);
+        return;
+      }
+
+      const galleryData = data as ClientGalleryData;
+      setRequiresPassword(false);
       if (passwordAttempt) {
-        setError(data?.error || "Incorrect gallery password.");
+        setGalleryPassword(passwordAttempt);
       }
+      setGallery(galleryData);
+      setSelectedPhotoIds(
+        Array.isArray(galleryData.selected_photo_ids)
+          ? galleryData.selected_photo_ids
+          : []
+      );
       setLoading(false);
-      return;
-    }
-
-    if (!data?.event || !Array.isArray(data.photos)) {
-      setError(data?.error || "Gallery link is invalid or unavailable.");
-      setLoading(false);
-      return;
-    }
-
-    const galleryData = data as ClientGalleryData;
-    setRequiresPassword(false);
-    if (passwordAttempt) {
-      setGalleryPassword(passwordAttempt);
-    }
-    setGallery(galleryData);
-    setSelectedPhotoIds(
-      Array.isArray(galleryData.selected_photo_ids)
-        ? galleryData.selected_photo_ids
-        : []
-    );
-    setLoading(false);
-  }
+    },
+    [token]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -1647,7 +1773,7 @@ function ClientGallery({ token }: ClientGalleryProps) {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [fetchGallery]);
 
   const isLocked = gallery?.event.status === "submitted" || Boolean(gallery?.event.selection_submitted_at);
   const isAtLimit = selectedPhotoIds.length >= (gallery?.event.selection_limit ?? 0);
@@ -1902,6 +2028,7 @@ export default function App() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [studioReady, setStudioReady] = useState(false);
   const [studioId, setStudioId] = useState<string | null>(null);
+  const [studioName, setStudioName] = useState("StudioSelect");
   const [errorMessage, setErrorMessage] = useState("");
 
   // Check and restore authentication session.
@@ -1946,8 +2073,6 @@ export default function App() {
   // Find or create the authenticated user's studio.
   useEffect(() => {
     if (!userId || !session) {
-      setStudioReady(false);
-      setStudioId(null);
       return;
     }
 
@@ -1959,7 +2084,7 @@ export default function App() {
       const { data: existingStudio, error: readError } =
         await supabase
           .from("studios")
-          .select("id")
+          .select("id, name")
           .eq("owner_user_id", user.id)
           .maybeSingle();
 
@@ -1973,12 +2098,13 @@ export default function App() {
       }
 
       let currentStudioId = existingStudio?.id ?? null;
+      let currentStudioName = existingStudio?.name ?? "StudioSelect";
 
       // Create a studio only if one does not exist.
       if (!currentStudioId) {
         const metadataName = user.user_metadata?.studio_name;
 
-        const studioName =
+        const nextStudioName =
           typeof metadataName === "string" && metadataName.trim()
             ? metadataName.trim()
             : user.email?.split("@")[0] || "My Studio";
@@ -1987,10 +2113,10 @@ export default function App() {
           await supabase
             .from("studios")
             .insert({
-              name: studioName,
+              name: nextStudioName,
               owner_user_id: user.id,
             })
-            .select("id")
+            .select("id, name")
             .single();
 
         if (cancelled) return;
@@ -2004,11 +2130,13 @@ export default function App() {
         }
 
         currentStudioId = newStudio.id;
+        currentStudioName = newStudio.name;
       }
 
       if (cancelled) return;
 
       setStudioId(currentStudioId);
+      setStudioName(currentStudioName);
       setStudioReady(true);
     }
 
@@ -2092,6 +2220,9 @@ export default function App() {
     <StudioDashboard
       onSignOut={handleSignOut}
       studioId={studioId}
+      studioName={studioName}
+      userEmail={session.user.email ?? ""}
+      onStudioNameUpdated={setStudioName}
     />
   );
 }
