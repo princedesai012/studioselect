@@ -105,16 +105,16 @@ type EventPhoto = {
 
 const statusStyles: Record<EventStatus, { pill: string; dot: string }> = {
   "In progress": {
-    pill: "bg-sky-50 text-sky-800 ring-1 ring-sky-200/80",
-    dot: "bg-sky-500",
+    pill: "bg-[#2A5C55]/10 text-[#2A5C55] ring-1 ring-[#2A5C55]/25",
+    dot: "bg-[#2A5C55]",
   },
   "Awaiting selection": {
-    pill: "bg-amber-50 text-amber-800 ring-1 ring-amber-200/80",
-    dot: "bg-amber-500",
+    pill: "bg-[#C87D28]/12 text-[#9A5E1A] ring-1 ring-[#C87D28]/30",
+    dot: "bg-[#C87D28]",
   },
   Completed: {
-    pill: "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80",
-    dot: "bg-emerald-500",
+    pill: "bg-[#3D8B7D]/15 text-[#2A5C55] ring-1 ring-[#3D8B7D]/30",
+    dot: "bg-[#3D8B7D]",
   },
 };
 
@@ -779,14 +779,14 @@ function StudioDashboard({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-[#FAF9F6] text-[#1E2022]">
       <div className="flex min-h-screen">
 
         {/* SIDEBAR (DESKTOP) */}
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-800 bg-slate-900 p-4 text-white md:flex">
+        <aside className="hidden w-60 shrink-0 flex-col border-r border-[#1E2022] bg-[#1E2022] p-4 text-white md:flex">
 
           <div className="flex items-center gap-2.5 px-2 py-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-600 text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2A5C55] text-white">
               <Camera size={18} />
             </div>
 
@@ -794,13 +794,13 @@ function StudioDashboard({
               <h1 className="truncate text-sm font-bold tracking-tight text-white">
                 {studioName || "StudioSelect"}
               </h1>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-white/60">
                 Studio workspace
               </p>
             </div>
           </div>
 
-          <p className="mb-2 mt-8 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <p className="mb-2 mt-8 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-white/45">
             Workspace
           </p>
 
@@ -819,8 +819,8 @@ function StudioDashboard({
                   setNotice("");
                 }}
                 className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${activePage === label
-                  ? "bg-violet-600 text-white"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                  ? "bg-[#2A5C55] text-white"
+                  : "text-white/75 hover:bg-white/10 hover:text-white"
                   }`}
               >
                 <Icon size={16} />
@@ -829,12 +829,12 @@ function StudioDashboard({
             ))}
           </nav>
 
-          <div className="mt-auto rounded-lg border border-slate-800 bg-slate-950/60 p-3.5">
-            <p className="text-xs font-semibold text-slate-200">
+          <div className="mt-auto rounded-lg border border-white/10 bg-white/5 p-3.5">
+            <p className="text-xs font-semibold text-white/90">
               Client Proofing
             </p>
-            <p className="mt-1 text-xs leading-5 text-slate-400">
-              Private galleries with fast thumbnails &amp; CSV exports.
+            <p className="mt-1 text-xs leading-5 text-white/60">
+              Color-accurate galleries &amp; clean CSV exports.
             </p>
           </div>
         </aside>
@@ -846,26 +846,26 @@ function StudioDashboard({
             onClick={() => setMobileNavOpen(false)}
           >
             <aside
-              className="flex w-64 max-w-[85vw] flex-col bg-slate-900 p-4 text-white shadow-xl"
+              className="flex w-64 max-w-[85vw] flex-col bg-[#1E2022] p-4 text-white shadow-xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between px-1 py-2">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2A5C55] text-white">
                     <Camera size={17} />
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold text-white">
                       {studioName || "StudioSelect"}
                     </p>
-                    <p className="text-[11px] text-slate-400">Studio workspace</p>
+                    <p className="text-[11px] text-white/60">Studio workspace</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   aria-label="Close navigation menu"
                   onClick={() => setMobileNavOpen(false)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  className="rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white"
                 >
                   <X size={18} />
                 </button>
@@ -889,8 +889,8 @@ function StudioDashboard({
                     }}
                     className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
                       activePage === label
-                        ? "bg-violet-600 text-white"
-                        : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                        ? "bg-[#2A5C55] text-white"
+                        : "text-white/75 hover:bg-white/10 hover:text-white"
                     }`}
                   >
                     <Icon size={16} />
@@ -940,7 +940,7 @@ function StudioDashboard({
 
               <button
                 onClick={() => openCreateForm()}
-                className="flex items-center gap-2 rounded-lg bg-violet-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-violet-800"
+                className="flex items-center gap-2 rounded-lg bg-[#2A5C55] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#224A44]"
               >
                 <Plus size={17} />
                 <span className="hidden sm:inline">
@@ -1133,8 +1133,8 @@ function StudioDashboard({
                             onClick={() => setStatusFilter(tab)}
                             className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                               statusFilter === tab
-                                ? "bg-slate-900 text-white"
-                                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                ? "bg-[#2A5C55] text-white"
+                                : "border border-[#E6E4DF] bg-white text-[#687076] hover:bg-[#FAF9F6]"
                             }`}
                           >
                             {tab}
@@ -1238,9 +1238,9 @@ function StudioDashboard({
                                   </span>
                                 </div>
 
-                                <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                                <div className="h-1.5 overflow-hidden rounded-full bg-[#E6E4DF]">
                                   <div
-                                    className="h-full rounded-full bg-violet-700"
+                                    className="h-full rounded-full bg-[#2A5C55]"
                                     style={{
                                       width: `${progress}%`,
                                     }}
@@ -1520,7 +1520,7 @@ function StudioDashboard({
 
             <div className="mt-6 flex justify-end">
               <button type="button" disabled={uploadingPhotos} onClick={() => setPhotoEvent(null)}
-                className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-50">Close</button>
+                className="rounded-lg bg-[#2A5C55] px-4 py-2 text-sm font-semibold text-white hover:bg-[#224A44] disabled:opacity-50">Close</button>
             </div>
           </section>
         </div>
@@ -1623,7 +1623,7 @@ function StudioDashboard({
                 <button
                   type="submit"
                   disabled={Boolean(generatingLinkEventId)}
-                  className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-50"
+                  className="rounded-lg bg-[#2A5C55] px-4 py-2 text-sm font-semibold text-white hover:bg-[#224A44] disabled:opacity-50"
                 >
                   {generatingLinkEventId ? "Generating..." : "Generate link"}
                 </button>
@@ -1827,7 +1827,7 @@ function StudioDashboard({
                 <button
                   type="submit"
                   disabled={savingEvent}
-                  className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-lg bg-[#2A5C55] px-4 py-2 text-sm font-semibold text-white hover:bg-[#224A44] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {savingEvent ? "Saving..." : editingEvent ? "Save changes" : "Create event"}
                 </button>
@@ -1849,9 +1849,9 @@ function StudioDashboard({
 // --------------------------------------------------
 
 const statToneStyles = {
-  indigo: "bg-violet-50 text-violet-600 ring-violet-100",
-  sky: "bg-fuchsia-50 text-fuchsia-600 ring-fuchsia-100",
-  amber: "bg-amber-50 text-amber-600 ring-amber-100",
+  indigo: "bg-[#2A5C55]/10 text-[#2A5C55] ring-[#2A5C55]/20",
+  sky: "bg-[#3D8B7D]/12 text-[#3D8B7D] ring-[#3D8B7D]/25",
+  amber: "bg-[#C87D28]/12 text-[#C87D28] ring-[#C87D28]/25",
 };
 
 function StatCard({
@@ -2044,11 +2044,11 @@ export default function App() {
     }
   }
   const fullPageLoader = (label: string) => (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-6">
-      <div className="flex h-10 w-10 animate-pulse items-center justify-center rounded-lg bg-violet-700 text-white">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-[#FAF9F6] p-6">
+      <div className="flex h-10 w-10 animate-pulse items-center justify-center rounded-lg bg-[#2A5C55] text-white">
         <Camera size={20} />
       </div>
-      <p className="mt-3 text-sm font-medium text-slate-600">{label}</p>
+      <p className="mt-3 text-sm font-medium text-[#687076]">{label}</p>
     </main>
   );
 

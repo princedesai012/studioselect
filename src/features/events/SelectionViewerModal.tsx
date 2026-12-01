@@ -238,18 +238,18 @@ export default function SelectionViewerModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="selection-viewer-title"
-        className="animate-modal-in my-auto max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 shadow-xl"
+        className="animate-modal-in my-auto max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-[#E6E4DF] bg-white p-6 text-[#1E2022] shadow-xl"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="selection-viewer-title" className="text-xl font-bold text-slate-900">
+            <h2 id="selection-viewer-title" className="text-xl font-bold text-[#1E2022]">
               Client photo selections
             </h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-[#687076]">
               {event.client} · {event.title} · {items.length} of {event.limit} selected
             </p>
             {event.selectionSubmittedAt && (
-              <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+              <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-[#3D8B7D]">
                 <CheckCircle2 size={14} />
                 Submitted on{" "}
                 {new Date(event.selectionSubmittedAt).toLocaleString()}
@@ -262,7 +262,7 @@ export default function SelectionViewerModal({
             aria-label="Close selection viewer"
             disabled={reopening}
             onClick={onClose}
-            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+            className="rounded-lg p-2 text-[#687076] hover:bg-[#FAF9F6] disabled:opacity-50"
           >
             <X size={19} />
           </button>
@@ -273,7 +273,7 @@ export default function SelectionViewerModal({
             type="button"
             disabled={loading || items.length === 0}
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-2 rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#2A5C55] px-4 py-2 text-sm font-semibold text-white hover:bg-[#224A44] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download size={16} />
             Export CSV
@@ -283,7 +283,7 @@ export default function SelectionViewerModal({
             type="button"
             disabled={loading || items.length === 0}
             onClick={handleCopyFilenames}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-[#E6E4DF] bg-white px-4 py-2 text-sm font-semibold text-[#1E2022] hover:bg-[#FAF9F6] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Copy size={16} />
             Copy filenames
@@ -294,7 +294,7 @@ export default function SelectionViewerModal({
               type="button"
               disabled={reopening}
               onClick={() => void handleReopenSelection()}
-              className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-lg border border-[#C87D28]/40 bg-[#C87D28]/10 px-4 py-2 text-sm font-semibold text-[#9A5E1A] hover:bg-[#C87D28]/20 disabled:opacity-50"
             >
               <RotateCcw size={16} />
               {reopening ? "Reopening..." : "Reopen selection"}
@@ -374,7 +374,7 @@ export default function SelectionViewerModal({
             type="button"
             disabled={reopening}
             onClick={onClose}
-            className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-50"
+            className="rounded-lg bg-[#2A5C55] px-4 py-2 text-sm font-semibold text-white hover:bg-[#224A44] disabled:opacity-50"
           >
             Close
           </button>
