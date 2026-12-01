@@ -238,7 +238,7 @@ export default function SelectionViewerModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="selection-viewer-title"
-        className="animate-modal-in my-auto max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+        className="animate-modal-in my-auto max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 shadow-xl"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -273,7 +273,7 @@ export default function SelectionViewerModal({
             type="button"
             disabled={loading || items.length === 0}
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-violet-600/25 hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download size={16} />
             Export CSV

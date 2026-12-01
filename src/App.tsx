@@ -779,32 +779,32 @@ function StudioDashboard({
   }
 
   return (
-    <div className="min-h-screen bg-[#faf8ff] text-slate-900">
+    <div className="min-h-screen bg-slate-50 text-slate-900">
       <div className="flex min-h-screen">
 
         {/* SIDEBAR (DESKTOP) */}
-        <aside className="hidden w-64 shrink-0 flex-col bg-[#1a0f2e] p-5 text-white md:flex">
+        <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-800 bg-slate-900 p-4 text-white md:flex">
 
-          <div className="flex items-center gap-3 px-2 py-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600 text-white shadow-lg shadow-violet-600/35">
-              <Camera size={21} />
+          <div className="flex items-center gap-2.5 px-2 py-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-600 text-white">
+              <Camera size={18} />
             </div>
 
             <div className="min-w-0">
-              <h1 className="truncate font-serif text-xl font-bold tracking-tight text-white">
+              <h1 className="truncate text-sm font-bold tracking-tight text-white">
                 {studioName || "StudioSelect"}
               </h1>
-              <p className="text-xs text-purple-200/70">
+              <p className="text-[11px] text-slate-400">
                 Studio workspace
               </p>
             </div>
           </div>
 
-          <p className="mb-3 mt-10 px-3 text-[11px] font-semibold uppercase tracking-widest text-purple-300/50">
+          <p className="mb-2 mt-8 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Workspace
           </p>
 
-          <nav className="space-y-1">
+          <nav className="space-y-0.5">
             {[
               { label: "Dashboard", icon: LayoutDashboard },
               { label: "Events", icon: CalendarDays },
@@ -818,23 +818,23 @@ function StudioDashboard({
                   setActivePage(label);
                   setNotice("");
                 }}
-                className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${activePage === label
-                  ? "bg-violet-600 text-white shadow-md shadow-violet-600/30"
-                  : "text-purple-200/75 hover:bg-white/10 hover:text-white"
+                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${activePage === label
+                  ? "bg-violet-600 text-white"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
                   }`}
               >
-                <Icon size={18} />
+                <Icon size={16} />
                 {label}
               </button>
             ))}
           </nav>
 
-          <div className="mt-auto rounded-2xl border border-violet-400/20 bg-white/5 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-violet-300">
+          <div className="mt-auto rounded-lg border border-slate-800 bg-slate-950/60 p-3.5">
+            <p className="text-xs font-semibold text-slate-200">
               Client Proofing
             </p>
-            <p className="mt-1 text-xs leading-5 text-purple-200/70">
-              Private galleries with optimized thumbnails &amp; CSV exports.
+            <p className="mt-1 text-xs leading-5 text-slate-400">
+              Private galleries with fast thumbnails &amp; CSV exports.
             </p>
           </div>
         </aside>
@@ -842,36 +842,36 @@ function StudioDashboard({
         {/* MOBILE NAVIGATION DRAWER */}
         {mobileNavOpen && (
           <div
-            className="fixed inset-0 z-50 flex bg-black/50 backdrop-blur-xs md:hidden"
+            className="fixed inset-0 z-50 flex bg-black/50 md:hidden"
             onClick={() => setMobileNavOpen(false)}
           >
             <aside
-              className="flex w-72 max-w-[85vw] flex-col bg-[#1a0f2e] p-5 text-white shadow-2xl"
+              className="flex w-64 max-w-[85vw] flex-col bg-slate-900 p-4 text-white shadow-xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between px-1 py-2">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-600 text-white">
-                    <Camera size={19} />
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white">
+                    <Camera size={17} />
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate font-serif text-base font-bold text-white">
+                    <p className="truncate text-sm font-bold text-white">
                       {studioName || "StudioSelect"}
                     </p>
-                    <p className="text-xs text-purple-200/70">Studio workspace</p>
+                    <p className="text-[11px] text-slate-400">Studio workspace</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   aria-label="Close navigation menu"
                   onClick={() => setMobileNavOpen(false)}
-                  className="rounded-lg p-2 text-purple-200 hover:bg-white/10"
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
                 >
                   <X size={18} />
                 </button>
               </div>
 
-              <nav className="mt-6 space-y-1">
+              <nav className="mt-6 space-y-0.5">
                 {[
                   { label: "Dashboard", icon: LayoutDashboard },
                   { label: "Events", icon: CalendarDays },
@@ -887,13 +887,13 @@ function StudioDashboard({
                       setNotice("");
                       setMobileNavOpen(false);
                     }}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
+                    className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
                       activePage === label
                         ? "bg-violet-600 text-white"
-                        : "text-purple-200/75 hover:bg-white/10 hover:text-white"
+                        : "text-slate-300 hover:bg-slate-800 hover:text-white"
                     }`}
                   >
-                    <Icon size={18} />
+                    <Icon size={16} />
                     {label}
                   </button>
                 ))}
@@ -940,7 +940,7 @@ function StudioDashboard({
 
               <button
                 onClick={() => openCreateForm()}
-                className="flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-violet-600/25 hover:bg-violet-700"
+                className="flex items-center gap-2 rounded-lg bg-violet-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-violet-800"
               >
                 <Plus size={17} />
                 <span className="hidden sm:inline">
@@ -1053,9 +1053,9 @@ function StudioDashboard({
                       Your photography workspace
                     </p>
 
-                    <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight text-stone-900 sm:text-4xl">
+                    <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                       {activePage === "Dashboard"
-                        ? "Your studio at a glance"
+                        ? "Studio overview"
                         : "All events"}
                     </h2>
 
@@ -1131,10 +1131,10 @@ function StudioDashboard({
                             key={tab}
                             type="button"
                             onClick={() => setStatusFilter(tab)}
-                            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                               statusFilter === tab
-                                ? "bg-violet-600 text-white shadow-sm"
-                                : "border border-slate-200 bg-white text-slate-600 hover:bg-purple-50/50"
+                                ? "bg-slate-900 text-white"
+                                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                             }`}
                           >
                             {tab}
@@ -1238,9 +1238,9 @@ function StudioDashboard({
                                   </span>
                                 </div>
 
-                                <div className="h-1.5 overflow-hidden rounded-full bg-purple-100">
+                                <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
                                   <div
-                                    className="h-full rounded-full bg-violet-600"
+                                    className="h-full rounded-full bg-violet-700"
                                     style={{
                                       width: `${progress}%`,
                                     }}
@@ -2037,11 +2037,11 @@ export default function App() {
     }
   }
   const fullPageLoader = (label: string) => (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[#faf8ff] p-6">
-      <div className="flex h-12 w-12 animate-pulse items-center justify-center rounded-2xl bg-violet-600 text-white shadow-lg shadow-violet-600/30">
-        <Camera size={22} />
+    <main className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-6">
+      <div className="flex h-10 w-10 animate-pulse items-center justify-center rounded-lg bg-violet-700 text-white">
+        <Camera size={20} />
       </div>
-      <p className="mt-4 text-sm font-medium text-slate-600">{label}</p>
+      <p className="mt-3 text-sm font-medium text-slate-600">{label}</p>
     </main>
   );
 
