@@ -1,9 +1,10 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import AuthPanel from "./features/auth/AuthPanel";
+import ClientGallery from "./features/gallery/ClientGallery";
 import SelectionViewerModal from "./features/events/SelectionViewerModal";
 import {
   ClientsPage,
@@ -37,7 +38,6 @@ import {
   ArrowUpRight,
   ListChecks,
   MessageCircle,
-  Lock,
   Menu,
 } from "lucide-react";
 
@@ -148,6 +148,7 @@ function StudioDashboard({
   const [activePage, setActivePage] = useState("Dashboard");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"All" | EventStatus>("All");
   const [showForm, setShowForm] = useState(false);
   const [editingEvent, setEditingEvent] = useState<StudioEvent | null>(null);
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
@@ -157,6 +158,11 @@ function StudioDashboard({
   const [visiblePhotoCount, setVisiblePhotoCount] = useState(48);
   const [loadingPhotos, setLoadingPhotos] = useState(false);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
   const [photoMessage, setPhotoMessage] = useState("");
   const [photoMessageError, setPhotoMessageError] = useState(false);
@@ -242,12 +248,44 @@ function StudioDashboard({
   const filteredEvents = useMemo(() => {
     const term = search.trim().toLowerCase();
 
-    return events.filter((event) =>
-      `${event.client} ${event.title} ${event.status}`
+    return events.filter((event) => {
+      const matchesStatus =
+        statusFilter === "All" || event.status === statusFilter;
+      const matchesSearch = `${event.client} ${event.title} ${event.status}`
         .toLowerCase()
-        .includes(term)
-    );
-  }, [events, search]);
+        .includes(term);
+      return matchesStatus && matchesSearch;
+    });
+  }, [events, search, statusFilter]);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      if (uploadingPhotos || savingEvent || generatingLinkEventId) return;
+
+      if (photoEvent) {
+        setPhotoEvent(null);
+      } else if (selectionEvent) {
+        setSelectionEvent(null);
+      } else if (linkModalEvent) {
+        setLinkModalEvent(null);
+      } else if (showForm) {
+        setShowForm(false);
+        setEditingEvent(null);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    photoEvent,
+    selectionEvent,
+    linkModalEvent,
+    showForm,
+    uploadingPhotos,
+    savingEvent,
+    generatingLinkEventId,
+  ]);
 
   const activeEvents = events.filter(
     (event) => event.status !== "Completed"
@@ -506,19 +544,23 @@ function StudioDashboard({
     if (!photoEvent || !fileList?.length) return;
     const files = Array.from(fileList);
     setUploadingPhotos(true);
+    setUploadProgress({ done: 0, total: files.length });
     setPhotoMessage("");
     setPhotoMessageError(false);
 
     let uploadedCount = 0;
     const failures: string[] = [];
 
-    for (const file of files) {
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i];
       if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
         failures.push(`${file.name}: only JPG, PNG and WebP are supported`);
+        setUploadProgress({ done: i + 1, total: files.length });
         continue;
       }
       if (file.size > 20 * 1024 * 1024) {
         failures.push(`${file.name}: file exceeds 20 MB`);
+        setUploadProgress({ done: i + 1, total: files.length });
         continue;
       }
 
@@ -534,6 +576,7 @@ function StudioDashboard({
         failures.push(
           `${file.name}: STORAGE UPLOAD FAILED - ${uploadError.message}`
         );
+        setUploadProgress({ done: i + 1, total: files.length });
         continue;
       }
 
@@ -564,13 +607,16 @@ function StudioDashboard({
         failures.push(
           `${file.name}: PHOTO DATABASE INSERT FAILED - ${recordError.message}`
         );
+        setUploadProgress({ done: i + 1, total: files.length });
         continue;
       }
       uploadedCount += 1;
+      setUploadProgress({ done: i + 1, total: files.length });
     }
 
     await loadEventPhotos(photoEvent);
     setUploadingPhotos(false);
+    setUploadProgress(null);
 
     if (failures.length) {
       setPhotoMessage(`${uploadedCount} photo(s) uploaded. Some files could not be uploaded: ${failures.join("; ")}`);
@@ -991,16 +1037,42 @@ function StudioDashboard({
                       </p>
                     </div>
 
-                    <label className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 sm:w-72">
-                      <Search size={17} className="text-zinc-400" />
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            "All",
+                            "Awaiting selection",
+                            "In progress",
+                            "Completed",
+                          ] as const
+                        ).map((tab) => (
+                          <button
+                            key={tab}
+                            type="button"
+                            onClick={() => setStatusFilter(tab)}
+                            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                              statusFilter === tab
+                                ? "bg-zinc-900 text-white"
+                                : "border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100"
+                            }`}
+                          >
+                            {tab}
+                          </button>
+                        ))}
+                      </div>
 
-                      <input
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search clients or events..."
-                        className="w-full bg-transparent text-sm outline-none"
-                      />
-                    </label>
+                      <label className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 sm:w-64">
+                        <Search size={17} className="text-zinc-400" />
+
+                        <input
+                          value={search}
+                          onChange={(e) => setSearch(e.target.value)}
+                          placeholder="Search clients or events..."
+                          className="w-full bg-transparent text-sm outline-none"
+                        />
+                      </label>
+                    </div>
 
                   </div>
 
@@ -1222,13 +1294,35 @@ function StudioDashboard({
               </button>
             </div>
 
-            <div className="mt-5 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-5">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!uploadingPhotos) setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragActive(false);
+                if (!uploadingPhotos && e.dataTransfer.files?.length) {
+                  void uploadEventPhotos(e.dataTransfer.files);
+                }
+              }}
+              className={`mt-5 rounded-xl border-2 border-dashed p-5 transition ${
+                dragActive
+                  ? "border-zinc-900 bg-zinc-100"
+                  : "border-zinc-300 bg-zinc-50"
+              }`}
+            >
               <label htmlFor="event-photo-upload" className="flex cursor-pointer flex-col items-center gap-2 text-center">
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-zinc-700 shadow-sm">
                   <Upload size={22} />
                 </span>
-                <span className="text-sm font-semibold">{uploadingPhotos ? "Uploading photos..." : "Choose photos to upload"}</span>
-                <span className="text-xs text-zinc-500">JPG, PNG or WebP · Maximum 20 MB per photo</span>
+                <span className="text-sm font-semibold">
+                  {uploadingPhotos && uploadProgress
+                    ? `Uploading ${uploadProgress.done} of ${uploadProgress.total} photos...`
+                    : "Drag & drop photos here, or click to browse"}
+                </span>
+                <span className="text-xs text-zinc-500">JPG, PNG or WebP · Auto-generates fast mobile thumbnails · Max 20 MB/photo</span>
               </label>
               <input id="event-photo-upload" type="file" accept="image/jpeg,image/png,image/webp" multiple
                 disabled={uploadingPhotos} className="sr-only"
@@ -1236,7 +1330,21 @@ function StudioDashboard({
                   void uploadEventPhotos(e.target.files);
                   e.currentTarget.value = "";
                 }} />
-              {uploadingPhotos && <p className="mt-3 text-center text-xs text-zinc-500">Please keep this window open until uploads finish.</p>}
+              {uploadingPhotos && uploadProgress && (
+                <div className="mt-4">
+                  <div className="h-2 overflow-hidden rounded-full bg-zinc-200">
+                    <div
+                      className="h-full rounded-full bg-zinc-900 transition-all"
+                      style={{
+                        width: `${Math.round((uploadProgress.done / uploadProgress.total) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="mt-2 text-center text-xs text-zinc-500">
+                    Please keep this window open until uploads finish.
+                  </p>
+                </div>
+              )}
             </div>
 
             {photoMessage && (
@@ -1663,365 +1771,6 @@ function StatCard({
 // --------------------------------------------------
 // MAIN APP / AUTHENTICATION
 // --------------------------------------------------
-
-type ClientGalleryProps = {
-  token: string;
-};
-
-type ClientGalleryData = {
-  event: {
-    id: string;
-    event_name: string;
-    event_date: string | null;
-    selection_limit: number;
-    status: "published" | "submitted";
-    selection_submitted_at: string | null;
-  };
-  photos: {
-    id: string;
-    file_name: string;
-    url: string;
-  }[];
-  selected_photo_ids: string[];
-};
-
-function ClientGallery({ token }: ClientGalleryProps) {
-  const [gallery, setGallery] = useState<ClientGalleryData | null>(null);
-  const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([]);
-  const [filterMode, setFilterMode] = useState<"all" | "selected">("all");
-  const [visibleCount, setVisibleCount] = useState(48);
-  const [requiresPassword, setRequiresPassword] = useState(false);
-  const [galleryPassword, setGalleryPassword] = useState("");
-  const [passwordInput, setPasswordInput] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-
-  const fetchGallery = useCallback(
-    async (passwordAttempt?: string): Promise<void> => {
-      setLoading(true);
-      setError("");
-
-      const { data, error: functionError } = await supabase.functions.invoke(
-        "client-gallery",
-        {
-          body: {
-            token,
-            ...(passwordAttempt ? { password: passwordAttempt } : {}),
-          },
-        }
-      );
-
-      if (functionError) {
-        setError(functionError.message || "Unable to load this gallery.");
-        setLoading(false);
-        return;
-      }
-
-      if (data?.requires_password) {
-        setRequiresPassword(true);
-        if (passwordAttempt) {
-          setError(data?.error || "Incorrect gallery password.");
-        }
-        setLoading(false);
-        return;
-      }
-
-      if (!data?.event || !Array.isArray(data.photos)) {
-        setError(data?.error || "Gallery link is invalid or unavailable.");
-        setLoading(false);
-        return;
-      }
-
-      const galleryData = data as ClientGalleryData;
-      setRequiresPassword(false);
-      if (passwordAttempt) {
-        setGalleryPassword(passwordAttempt);
-      }
-      setGallery(galleryData);
-      setSelectedPhotoIds(
-        Array.isArray(galleryData.selected_photo_ids)
-          ? galleryData.selected_photo_ids
-          : []
-      );
-      setLoading(false);
-    },
-    [token]
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadInitial() {
-      try {
-        await fetchGallery();
-      } catch (loadError: unknown) {
-        if (!cancelled) {
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : "Something went wrong while loading the gallery."
-          );
-          setLoading(false);
-        }
-      }
-    }
-
-    void loadInitial();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [fetchGallery]);
-
-  const isLocked = gallery?.event.status === "submitted" || Boolean(gallery?.event.selection_submitted_at);
-  const isAtLimit = selectedPhotoIds.length >= (gallery?.event.selection_limit ?? 0);
-
-  function togglePhoto(photoId: string) {
-    if (isLocked || saving) return;
-    setMessage("");
-    setSelectedPhotoIds((current) => {
-      if (current.includes(photoId)) return current.filter((id) => id !== photoId);
-      if (gallery && current.length >= gallery.event.selection_limit) {
-        setMessage(`You can select a maximum of ${gallery.event.selection_limit} photos.`);
-        return current;
-      }
-      return [...current, photoId];
-    });
-  }
-
-  async function saveSelection(action: "save" | "submit") {
-    if (!gallery || saving || isLocked) return;
-
-    if (action === "submit") {
-      const confirmed = window.confirm(
-        "Submit your final photo selection? You will not be able to change it afterward."
-      );
-      if (!confirmed) return;
-    }
-
-    setSaving(true);
-    setError("");
-    setMessage("");
-
-    try {
-      const { data, error: functionError } = await supabase.functions.invoke(
-        "manage-client-selection",
-        {
-          body: {
-            token,
-            photo_ids: selectedPhotoIds,
-            action,
-            ...(galleryPassword ? { password: galleryPassword } : {}),
-          },
-        }
-      );
-
-      if (functionError) throw functionError;
-      if (!data?.success) throw new Error(data?.error || "Unable to save your selection.");
-
-      setMessage(data.message || (action === "submit" ? "Final selection submitted." : "Selection saved."));
-
-      if (action === "submit") {
-        setGallery((current) => current ? {
-          ...current,
-          event: { ...current.event, status: "submitted", selection_submitted_at: new Date().toISOString() },
-        } : current);
-      }
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Unable to save your selection.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (loading) {
-    return <main className="flex min-h-screen items-center justify-center">Loading photo gallery...</main>;
-  }
-
-  if (requiresPassword && !gallery) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-zinc-50 p-6">
-        <section className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-900 text-white">
-            <Lock size={20} />
-          </div>
-          <h1 className="mt-4 text-xl font-bold">Password protected gallery</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Enter the password shared by your photography studio to view and select photos.
-          </p>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!passwordInput.trim()) return;
-              void fetchGallery(passwordInput.trim());
-            }}
-            className="mt-5 space-y-3"
-          >
-            <input
-              type="password"
-              required
-              value={passwordInput}
-              onChange={(e) => setPasswordInput(e.target.value)}
-              placeholder="Enter gallery password"
-              className="w-full rounded-xl border border-zinc-300 px-3 py-2.5 text-sm outline-none focus:border-zinc-600"
-            />
-            {error && (
-              <p role="alert" className="text-sm text-red-700">
-                {error}
-              </p>
-            )}
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700"
-            >
-              Unlock gallery
-            </button>
-          </form>
-        </section>
-      </main>
-    );
-  }
-
-  if (error && !gallery) {
-    return (
-      <main className="flex min-h-screen items-center justify-center p-6">
-        <div className="max-w-md text-center">
-          <h1 className="text-2xl font-bold">Gallery unavailable</h1>
-          <p className="mt-3 text-zinc-600">{error}</p>
-        </div>
-      </main>
-    );
-  }
-
-  if (!gallery) return null;
-
-  const displayedPhotos =
-    filterMode === "selected"
-      ? gallery.photos.filter((photo) => selectedPhotoIds.includes(photo.id))
-      : gallery.photos;
-
-  const visiblePhotos = displayedPhotos.slice(0, visibleCount);
-
-  return (
-    <main className="min-h-screen bg-zinc-50 px-5 py-10">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-8">
-          <h1 className="text-3xl font-bold text-zinc-900">{gallery.event.event_name}</h1>
-          {gallery.event.event_date && (
-            <p className="mt-2 text-zinc-500">{new Date(gallery.event.event_date).toLocaleDateString()}</p>
-          )}
-          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-zinc-600">
-            <span>{gallery.photos.length} photos available</span>
-            <span className="font-semibold text-zinc-900">{selectedPhotoIds.length} / {gallery.event.selection_limit} selected</span>
-            {isLocked && <span className="rounded-full bg-emerald-100 px-3 py-1 font-semibold text-emerald-800">Final selection submitted · Locked</span>}
-          </div>
-          <p className="mt-2 text-sm text-zinc-500">
-            {isLocked ? "Your final selection has been submitted. You can view your selected photos below." : "Choose your favourite photos. You can save changes and return to this link until you submit your final selection."}
-          </p>
-
-          {gallery.photos.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setFilterMode("all");
-                  setVisibleCount(48);
-                }}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                  filterMode === "all"
-                    ? "bg-zinc-900 text-white"
-                    : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"
-                }`}
-              >
-                All photos ({gallery.photos.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setFilterMode("selected");
-                  setVisibleCount(48);
-                }}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                  filterMode === "selected"
-                    ? "bg-emerald-600 text-white"
-                    : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"
-                }`}
-              >
-                Selected only ({selectedPhotoIds.length})
-              </button>
-            </div>
-          )}
-        </header>
-
-        {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
-        {message && <div role="status" className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{message}</div>}
-
-        {gallery.photos.length === 0 ? (
-          <div className="rounded-2xl border bg-white p-10 text-center">No photos have been uploaded yet.</div>
-        ) : displayedPhotos.length === 0 ? (
-          <div className="rounded-2xl border bg-white p-10 text-center text-sm text-zinc-500">
-            No photos selected yet. Switch to &ldquo;All photos&rdquo; to start choosing.
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              {visiblePhotos.map((photo) => {
-                const selected = selectedPhotoIds.includes(photo.id);
-                return (
-                  <button
-                    key={photo.id}
-                    type="button"
-                    disabled={isLocked || saving || (!selected && isAtLimit)}
-                    onClick={() => togglePhoto(photo.id)}
-                    aria-pressed={selected}
-                    className={`group relative overflow-hidden rounded-xl bg-white text-left shadow-sm ring-2 transition ${selected ? "ring-emerald-500" : "ring-transparent hover:ring-zinc-300"} disabled:cursor-default`}
-                  >
-                    <img src={photo.url} alt={photo.file_name} loading="lazy" className="aspect-square w-full object-cover" />
-                    <span className={`absolute right-2 top-2 rounded-full px-3 py-1 text-xs font-bold ${selected ? "bg-emerald-600 text-white" : "bg-white/95 text-zinc-700"}`}>
-                      {selected ? "Selected ✓" : isLocked ? "Not selected" : "Select photo"}
-                    </span>
-                    <p className="truncate px-3 py-2 text-sm text-zinc-600">{photo.file_name}</p>
-                  </button>
-                );
-              })}
-            </div>
-
-            {displayedPhotos.length > visibleCount && (
-              <div className="mt-6 flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => setVisibleCount((count) => count + 48)}
-                  className="rounded-xl border border-zinc-300 bg-white px-5 py-2.5 text-sm font-semibold text-zinc-800 hover:bg-zinc-100"
-                >
-                  Load more photos ({displayedPhotos.length - visibleCount} remaining)
-                </button>
-              </div>
-            )}
-          </>
-        )}
-
-        {!isLocked && (
-          <div className="sticky bottom-4 mt-8 flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-zinc-200 bg-white/95 p-4 shadow-lg backdrop-blur sm:flex-row sm:items-center">
-            <p className="text-sm font-semibold text-zinc-700">{selectedPhotoIds.length} of {gallery.event.selection_limit} photos selected</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={saving} onClick={() => void saveSelection("save")} className="rounded-xl border border-zinc-300 px-4 py-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-50">
-                {saving ? "Saving..." : "Save Selection"}
-              </button>
-              <button type="button" disabled={saving || selectedPhotoIds.length === 0} onClick={() => void saveSelection("submit")} className="rounded-xl bg-zinc-900 px-4 py-3 text-sm font-semibold text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50">
-                {saving ? "Please wait..." : "Submit Final Selection"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        <p className="mt-10 text-center text-sm text-zinc-400">Powered by StudioSelect</p>
-      </div>
-    </main>
-  );
-}
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
