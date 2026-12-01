@@ -1928,10 +1928,19 @@ export default function App() {
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!active) return;
 
-      setSession(nextSession);
-      setStudioReady(false);
-      setStudioId(null);
-      setErrorMessage("");
+      setSession((prevSession) => {
+        const prevUserId = prevSession?.user.id ?? null;
+        const nextUserId = nextSession?.user.id ?? null;
+
+        if (prevUserId !== nextUserId) {
+          setStudioReady(false);
+          setStudioId(null);
+          setStudioName("StudioSelect");
+          setErrorMessage("");
+        }
+
+        return nextSession;
+      });
       setCheckingAuth(false);
     });
 
@@ -1942,23 +1951,23 @@ export default function App() {
   }, []);
 
   const userId = session?.user.id;
+  const userEmail = session?.user.email ?? "";
+  const metadataStudioName = session?.user.user_metadata?.studio_name;
 
-  // Find or create the authenticated user's studio.
+  // Find or create the authenticated user's studio (only when userId changes, not on token refresh).
   useEffect(() => {
-    if (!userId || !session) {
+    if (!userId) {
       return;
     }
 
     let cancelled = false;
 
     async function setupStudio() {
-      const user = session!.user;
-
       const { data: existingStudio, error: readError } =
         await supabase
           .from("studios")
           .select("id, name")
-          .eq("owner_user_id", user.id)
+          .eq("owner_user_id", userId)
           .maybeSingle();
 
       if (cancelled) return;
@@ -1975,19 +1984,17 @@ export default function App() {
 
       // Create a studio only if one does not exist.
       if (!currentStudioId) {
-        const metadataName = user.user_metadata?.studio_name;
-
         const nextStudioName =
-          typeof metadataName === "string" && metadataName.trim()
-            ? metadataName.trim()
-            : user.email?.split("@")[0] || "My Studio";
+          typeof metadataStudioName === "string" && metadataStudioName.trim()
+            ? metadataStudioName.trim()
+            : userEmail.split("@")[0] || "My Studio";
 
         const { data: newStudio, error: insertError } =
           await supabase
             .from("studios")
             .insert({
               name: nextStudioName,
-              owner_user_id: user.id,
+              owner_user_id: userId,
             })
             .select("id, name")
             .single();
@@ -2027,7 +2034,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [userId, session]);
+  }, [userId, userEmail, metadataStudioName]);
 
   async function handleSignOut(): Promise<void> {
     const { error } = await supabase.auth.signOut();
