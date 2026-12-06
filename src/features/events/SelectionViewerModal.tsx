@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  FolderDown,
   Image as ImageIcon,
   RotateCcw,
   X,
@@ -14,6 +15,8 @@ import {
   downloadCsvFile,
 } from "../../lib/exportSelections";
 import { getThumbnailStoragePath } from "../../lib/imageThumbnails";
+import { downloadZipFile } from "../../lib/zipBuilder";
+import type { ZipEntry } from "../../lib/zipBuilder";
 
 export type SelectionViewerEvent = {
   id: string;
@@ -27,6 +30,7 @@ export type SelectionViewerEvent = {
 type SelectedPhotoItem = {
   id: string;
   fileName: string;
+  storagePath: string;
   sizeBytes: number;
   selectedAt: string;
   signedUrl: string | null;
@@ -48,6 +52,11 @@ export default function SelectionViewerModal({
   const [items, setItems] = useState<SelectedPhotoItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [reopening, setReopening] = useState(false);
+  const [downloadingZip, setDownloadingZip] = useState(false);
+  const [zipProgress, setZipProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
   const [message, setMessage] = useState("");
   const [messageError, setMessageError] = useState(false);
 
@@ -144,6 +153,7 @@ export default function SelectionViewerModal({
         merged.push({
           id: photo.id as string,
           fileName: photo.file_name as string,
+          storagePath: photo.storage_path as string,
           sizeBytes: Number(photo.size_bytes ?? 0),
           selectedAt: sel.selected_at as string,
           signedUrl: signedUrlByPath.get(photo.storage_path as string) ?? null,
@@ -188,6 +198,106 @@ export default function SelectionViewerModal({
         setMessageError(true);
       }
     );
+  }
+
+  async function handleDownloadZip() {
+    if (items.length === 0 || downloadingZip) return;
+
+    setDownloadingZip(true);
+    setZipProgress({ done: 0, total: items.length });
+    setMessage("");
+    setMessageError(false);
+
+    try {
+      const storagePaths = items.map((item) => item.storagePath);
+      const { data: signedFiles, error: signedError } = await supabase.storage
+        .from("event-photos")
+        .createSignedUrls(storagePaths, 60 * 60);
+
+      if (signedError || !signedFiles) {
+        throw new Error(
+          signedError?.message || "Could not create download links."
+        );
+      }
+
+      const urlByPath = new Map<string, string>();
+      for (const file of signedFiles) {
+        if (file.path && file.signedUrl) {
+          urlByPath.set(file.path, file.signedUrl);
+        }
+      }
+
+      const entries: ZipEntry[] = [];
+      let completed = 0;
+      let nextIndex = 0;
+      const failedNames: string[] = [];
+
+      async function fetchWorker(): Promise<void> {
+        while (nextIndex < items.length) {
+          const idx = nextIndex;
+          nextIndex += 1;
+          const item = items[idx];
+          const url = urlByPath.get(item.storagePath);
+
+          if (!url) {
+            failedNames.push(item.fileName);
+            completed += 1;
+            setZipProgress({ done: completed, total: items.length });
+            continue;
+          }
+
+          try {
+            const response = await fetch(url);
+            if (!response.ok) {
+              throw new Error(`HTTP ${response.status}`);
+            }
+            const buffer = await response.arrayBuffer();
+            entries.push({
+              name: item.fileName,
+              data: new Uint8Array(buffer),
+            });
+          } catch {
+            failedNames.push(item.fileName);
+          } finally {
+            completed += 1;
+            setZipProgress({ done: completed, total: items.length });
+          }
+        }
+      }
+
+      const workers = Math.min(4, items.length);
+      await Promise.all(Array.from({ length: workers }, () => fetchWorker()));
+
+      if (entries.length === 0) {
+        throw new Error("Could not download any selected photos.");
+      }
+
+      const zipFilename = buildExportFilename(event.client, event.title).replace(
+        /-selections\.csv$/,
+        "-selected-photos.zip"
+      );
+      downloadZipFile(zipFilename, entries);
+
+      if (failedNames.length > 0) {
+        setMessage(
+          `Downloaded ${entries.length} photo(s) in ZIP. Failed: ${failedNames.join(", ")}`
+        );
+        setMessageError(true);
+      } else {
+        setMessage(
+          `Downloaded ${entries.length} selected photo(s) as ${zipFilename}.`
+        );
+        setMessageError(false);
+      }
+    } catch (err) {
+      setMessage(
+        err instanceof Error ? err.message : "Could not create ZIP archive."
+      );
+      setMessageError(true);
+    } finally {
+      setDownloadingZip(false);
+      setZipProgress(null);
+    }
   }
 
   async function handleReopenSelection() {
@@ -281,7 +391,19 @@ export default function SelectionViewerModal({
 
           <button
             type="button"
-            disabled={loading || items.length === 0}
+            disabled={loading || items.length === 0 || downloadingZip}
+            onClick={() => void handleDownloadZip()}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#2A5C55] bg-white px-4 py-2 text-sm font-semibold text-[#2A5C55] hover:bg-[#2A5C55]/8 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <FolderDown size={16} />
+            {downloadingZip && zipProgress
+              ? `Preparing ZIP (${zipProgress.done}/${zipProgress.total})...`
+              : "Download ZIP"}
+          </button>
+
+          <button
+            type="button"
+            disabled={loading || items.length === 0 || downloadingZip}
             onClick={handleCopyFilenames}
             className="inline-flex items-center gap-2 rounded-lg border border-[#E6E4DF] bg-white px-4 py-2 text-sm font-semibold text-[#1E2022] hover:bg-[#FAF9F6] disabled:cursor-not-allowed disabled:opacity-50"
           >

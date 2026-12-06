@@ -5,6 +5,10 @@ import {
   buildSelectionsCsv,
 } from "../src/lib/exportSelections.ts";
 import { getThumbnailStoragePath } from "../src/lib/imageThumbnails.ts";
+import {
+  buildZipBytes,
+  deduplicateZipFilenames,
+} from "../src/lib/zipBuilder.ts";
 import { mapDatabaseEvent } from "../src/types/studio.ts";
 import type { DatabaseEvent } from "../src/types/studio.ts";
 
@@ -88,5 +92,27 @@ describe("mapDatabaseEvent", () => {
     assert.equal(submitted.status, "Completed");
     assert.equal(submitted.selected, 120);
     assert.equal(submitted.selectionSubmittedAt, "2026-12-02T09:00:00.000Z");
+  });
+});
+
+describe("zipBuilder", () => {
+  it("deduplicates duplicate filenames safely", () => {
+    assert.deepEqual(
+      deduplicateZipFilenames(["IMG_1.jpg", "IMG_1.jpg", "a/b.png"]),
+      ["IMG_1.jpg", "IMG_1 (2).jpg", "a_b.png"]
+    );
+  });
+
+  it("builds a valid PKZIP archive with local, central, and EOCD signatures", () => {
+    const data = new TextEncoder().encode("hello photo");
+    const zip = buildZipBytes([{ name: "test.txt", data }]);
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+
+    // Local file header signature PK\x03\x04
+    assert.equal(view.getUint32(0, true), 0x04034b50);
+    // End of central directory signature PK\x05\x06 at end - 22
+    assert.equal(view.getUint32(zip.length - 22, true), 0x06054b50);
+    // Total entries = 1
+    assert.equal(view.getUint16(zip.length - 12, true), 1);
   });
 });
