@@ -20,6 +20,7 @@ import { mapDatabaseEvent } from "./types/studio";
 import type { DatabaseEvent, StudioEvent } from "./types/studio";
 
 const AuthPanel = lazy(() => import("./features/auth/AuthPanel"));
+const AuthConfirmPage = lazy(() => import("./features/auth/AuthConfirmPage"));
 const ClientGallery = lazy(() => import("./features/gallery/ClientGallery"));
 const GuestGallery = lazy(() => import("./features/gallery/GuestGallery"));
 const DashboardOverview = lazy(
@@ -891,6 +892,14 @@ export default function App() {
       <p className="mt-3 text-sm font-medium text-[#687076]">{label}</p>
     </main>
   );
+
+  if (/^\/auth\/confirm\/?$/.test(window.location.pathname)) {
+    return (
+      <Suspense fallback={fullPageLoader("Verifying your email...")}>
+        <AuthConfirmPage />
+      </Suspense>
+    );
+  }
 
   const guestMatch = window.location.pathname.match(
     /^\/guest\/([^/]+)\/?$/

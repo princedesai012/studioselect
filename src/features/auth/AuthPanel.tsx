@@ -35,6 +35,7 @@ export default function AuthPanel() {
           email: email.trim(),
           password,
           options: {
+            emailRedirectTo: `${window.location.origin}/auth/confirm`,
             data: {
               studio_name: studioName.trim(),
             },
