@@ -1,11 +1,15 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import {
+  ArrowUpRight,
+  Copy,
   Images,
   Link,
   ListChecks,
   Mail,
+  MessageCircle,
   Plus,
+  Share2,
   Users,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
@@ -378,6 +382,263 @@ export function SettingsPage({
           </button>
         </div>
       </form>
+    </section>
+  );
+}
+
+
+export function GuestGalleriesPage({
+  events,
+  onViewSelections,
+}: {
+  events: WorkspaceEventSummary[];
+  onViewSelections: (event: WorkspaceEventSummary) => void;
+}) {
+  const [busyEventId, setBusyEventId] = useState<string | null>(null);
+  const [expiryDays, setExpiryDays] = useState("30");
+  const [generatedByEvent, setGeneratedByEvent] = useState<
+    Record<string, { url: string; pin: string; count: number }>
+  >({});
+  const [feedback, setFeedback] = useState("");
+  const [isError, setIsError] = useState(false);
+
+  const readyEvents = events.filter((event) => event.selected > 0);
+  const waitingEvents = events.filter((event) => event.selected === 0);
+
+  async function handleGenerate(event: WorkspaceEventSummary) {
+    setBusyEventId(event.id);
+    setFeedback("");
+    setIsError(false);
+
+    const parsedDays = Number(expiryDays);
+    const expiresInDays =
+      Number.isInteger(parsedDays) && parsedDays > 0 ? parsedDays : null;
+
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        "generate-guest-link",
+        {
+          body: {
+            event_id: event.id,
+            ...(expiresInDays ? { expires_in_days: expiresInDays } : {}),
+          },
+        }
+      );
+
+      if (error) throw error;
+      if (!data?.success || !data?.token || !data?.pin) {
+        throw new Error(
+          data?.error || "Could not generate guest delivery link."
+        );
+      }
+
+      const url = `${window.location.origin}/guest/${data.token}`;
+      setGeneratedByEvent((prev) => ({
+        ...prev,
+        [event.id]: {
+          url,
+          pin: String(data.pin),
+          count: Number(data.selected_count ?? event.selected),
+        },
+      }));
+      setFeedback(
+        `Guest link & 6-digit code (${data.pin}) ready for ${event.client}.`
+      );
+      setIsError(false);
+    } catch (err) {
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : "Could not generate guest link. Ensure guest-gallery Edge Functions are deployed."
+      );
+      setIsError(true);
+    } finally {
+      setBusyEventId(null);
+    }
+  }
+
+  return (
+    <section className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#2A5C55]">
+            Guest Delivery
+          </p>
+          <h2 className="mt-1 text-2xl font-bold tracking-tight text-[#1E2022] sm:text-3xl">
+            Guest galleries
+          </h2>
+          <p className="mt-1 text-sm text-[#687076]">
+            Create a private link with a 6-digit access code for selected
+            photos so guests can view and download their images.
+          </p>
+        </div>
+
+        <label className="flex items-center gap-2 text-xs font-semibold text-[#687076]">
+          <span>Default expiry:</span>
+          <select
+            value={expiryDays}
+            onChange={(e) => setExpiryDays(e.target.value)}
+            className="rounded-lg border border-[#E6E4DF] bg-white px-3 py-2 text-xs font-semibold text-[#1E2022] outline-none focus:border-[#2A5C55]"
+          >
+            <option value="14">14 days</option>
+            <option value="30">30 days</option>
+            <option value="90">90 days</option>
+            <option value="">No expiry</option>
+          </select>
+        </label>
+      </div>
+
+      {feedback && (
+        <p
+          role={isError ? "alert" : "status"}
+          className={`rounded-lg border px-4 py-3 text-sm ${
+            isError
+              ? "border-red-200 bg-red-50 text-red-700"
+              : "border-[#3D8B7D]/30 bg-[#3D8B7D]/10 text-[#2A5C55]"
+          }`}
+        >
+          {feedback}
+        </p>
+      )}
+
+      {readyEvents.length === 0 ? (
+        <div className="rounded-xl border border-[#E6E4DF] bg-white p-10 text-center">
+          <Share2 size={30} className="mx-auto text-[#687076]" />
+          <p className="mt-3 text-sm font-semibold text-[#1E2022]">
+            No selected photos ready for guests yet
+          </p>
+          <p className="mt-1 text-sm text-[#687076]">
+            Once a client selects photos in their gallery, you can generate a
+            6-digit code protected guest link here.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {readyEvents.map((event) => {
+            const generated = generatedByEvent[event.id];
+            const isBusy = busyEventId === event.id;
+
+            return (
+              <article
+                key={event.id}
+                className="flex flex-col justify-between rounded-xl border border-[#E6E4DF] bg-white p-5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-base font-bold text-[#1E2022]">
+                      {event.client}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#687076]">
+                      {event.title} · {event.date || "No date"} ·{" "}
+                      <span className="font-semibold text-[#2A5C55]">
+                        {event.selected} selected photos
+                      </span>
+                    </p>
+                  </div>
+
+                  <span className="rounded-md bg-[#FAF9F6] px-2.5 py-1 text-xs font-semibold text-[#687076] ring-1 ring-[#E6E4DF]">
+                    {event.status}
+                  </span>
+                </div>
+
+                {generated && (
+                  <div className="mt-4 rounded-lg border border-[#3D8B7D]/35 bg-[#3D8B7D]/8 p-3.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs font-semibold text-[#2A5C55]">
+                        Guest Link ({generated.count} photos)
+                      </span>
+                      <span className="rounded-md border border-[#2A5C55]/25 bg-white px-2.5 py-0.5 font-mono text-sm font-bold tracking-[0.2em] text-[#2A5C55]">
+                        {generated.pin}
+                      </span>
+                    </div>
+
+                    <input
+                      readOnly
+                      aria-label={`Guest link for ${event.client}`}
+                      value={generated.url}
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="mt-2.5 w-full rounded-lg border border-[#E6E4DF] bg-white px-2.5 py-1.5 text-xs text-[#1E2022]"
+                    />
+
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const text = `Here are the selected ${event.title} photos for ${event.client}.\nLink: ${generated.url}\nAccess Code: ${generated.pin}`;
+                          void navigator.clipboard.writeText(text).then(() => {
+                            setFeedback(
+                              `Copied link & 6-digit code for ${event.client}!`
+                            );
+                            setIsError(false);
+                          });
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#2A5C55] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#224A44]"
+                      >
+                        <Copy size={12} />
+                        Copy Link + Code
+                      </button>
+
+                      <a
+                        href={`https://wa.me/?text=${encodeURIComponent(
+                          `Here are the selected ${event.title} photos for ${event.client}!\nGallery Link: ${generated.url}\n6-Digit Access Code: ${generated.pin}`
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1ebe5d]"
+                      >
+                        <MessageCircle size={12} />
+                        WhatsApp
+                      </a>
+
+                      <a
+                        href={generated.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E4DF] bg-white px-3 py-1.5 text-xs font-semibold text-[#1E2022] hover:bg-[#FAF9F6]"
+                      >
+                        <ArrowUpRight size={12} />
+                        Open
+                      </a>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleGenerate(event)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#2A5C55] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#224A44] disabled:opacity-50"
+                  >
+                    <Share2 size={13} />
+                    {isBusy
+                      ? "Generating..."
+                      : generated
+                        ? "Regenerate Link + Code"
+                        : "Create Guest Link + 6-Digit Code"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onViewSelections(event)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E4DF] bg-white px-3 py-2 text-xs font-semibold text-[#1E2022] hover:bg-[#FAF9F6]"
+                  >
+                    <ListChecks size={13} />
+                    View selected
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {waitingEvents.length > 0 && (
+        <p className="text-xs text-[#687076]">
+          {waitingEvents.length} other event(s) currently have 0 selected photos
+          and will appear here once the client picks photos.
+        </p>
+      )}
     </section>
   );
 }

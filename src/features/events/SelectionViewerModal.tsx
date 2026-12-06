@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import {
+  ArrowUpRight,
   CheckCircle2,
   Copy,
   Download,
   FolderDown,
   Image as ImageIcon,
+  MessageCircle,
   RotateCcw,
+  Share2,
   X,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
@@ -56,6 +59,12 @@ export default function SelectionViewerModal({
   const [zipProgress, setZipProgress] = useState<{
     done: number;
     total: number;
+  } | null>(null);
+  const [generatingGuestLink, setGeneratingGuestLink] = useState(false);
+  const [guestExpiryDays, setGuestExpiryDays] = useState("30");
+  const [guestShare, setGuestShare] = useState<{
+    url: string;
+    pin: string;
   } | null>(null);
   const [message, setMessage] = useState("");
   const [messageError, setMessageError] = useState(false);
@@ -300,6 +309,53 @@ export default function SelectionViewerModal({
     }
   }
 
+  async function handleGenerateGuestLink() {
+    if (items.length === 0 || generatingGuestLink) return;
+
+    setGeneratingGuestLink(true);
+    setMessage("");
+    setMessageError(false);
+
+    const parsedDays = Number(guestExpiryDays);
+    const expiresInDays =
+      Number.isInteger(parsedDays) && parsedDays > 0 ? parsedDays : null;
+
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        "generate-guest-link",
+        {
+          body: {
+            event_id: event.id,
+            ...(expiresInDays ? { expires_in_days: expiresInDays } : {}),
+          },
+        }
+      );
+
+      if (error) throw error;
+      if (!data?.success || !data?.token || !data?.pin) {
+        throw new Error(
+          data?.error || "Could not generate guest delivery link."
+        );
+      }
+
+      const url = `${window.location.origin}/guest/${data.token}`;
+      setGuestShare({ url, pin: String(data.pin) });
+      setMessage(
+        `Guest link & 6-digit code (${data.pin}) generated for ${items.length} selected photo(s).`
+      );
+      setMessageError(false);
+    } catch (err) {
+      setMessage(
+        err instanceof Error
+          ? err.message
+          : "Unable to generate guest link. Make sure guest-gallery Edge Functions are deployed."
+      );
+      setMessageError(true);
+    } finally {
+      setGeneratingGuestLink(false);
+    }
+  }
+
   async function handleReopenSelection() {
     const confirmed = window.confirm(
       `Reopen photo selection for ${event.client} (${event.title})? The client will be able to edit and re-submit their selection.`
@@ -411,6 +467,32 @@ export default function SelectionViewerModal({
             Copy filenames
           </button>
 
+          <button
+            type="button"
+            disabled={loading || items.length === 0 || generatingGuestLink}
+            onClick={() => void handleGenerateGuestLink()}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#2A5C55]/35 bg-[#2A5C55]/8 px-4 py-2 text-sm font-semibold text-[#2A5C55] hover:bg-[#2A5C55]/15 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Share2 size={16} />
+            {generatingGuestLink
+              ? "Generating..."
+              : guestShare
+                ? "Regenerate Guest Link"
+                : "Guest Link + 6-Digit Code"}
+          </button>
+
+          <select
+            aria-label="Guest link expiry"
+            value={guestExpiryDays}
+            onChange={(e) => setGuestExpiryDays(e.target.value)}
+            className="rounded-lg border border-[#E6E4DF] bg-white px-2.5 py-2 text-xs font-semibold text-[#687076] outline-none focus:border-[#2A5C55]"
+          >
+            <option value="14">Guest link: 14d</option>
+            <option value="30">Guest link: 30d</option>
+            <option value="90">Guest link: 90d</option>
+            <option value="">Guest link: No expiry</option>
+          </select>
+
           {isSubmitted && (
             <button
               type="button"
@@ -423,6 +505,82 @@ export default function SelectionViewerModal({
             </button>
           )}
         </div>
+
+        {guestShare && (
+          <div className="mt-4 rounded-xl border border-[#3D8B7D]/35 bg-[#3D8B7D]/8 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-[#2A5C55]">
+                  Guest Delivery Link ({items.length} selected photos)
+                </p>
+                <p className="mt-0.5 text-xs text-[#687076]">
+                  Share this link and 6-digit code with your client so guests can view and download their photos.
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#2A5C55]/25 bg-white px-3 py-1.5 text-center">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#687076]">
+                  6-Digit Code
+                </p>
+                <p className="font-mono text-lg font-bold tracking-[0.2em] text-[#2A5C55]">
+                  {guestShare.pin}
+                </p>
+              </div>
+            </div>
+
+            <input
+              readOnly
+              aria-label="Guest delivery gallery link"
+              value={guestShare.url}
+              onFocus={(e) => e.currentTarget.select()}
+              className="mt-3 w-full rounded-lg border border-[#E6E4DF] bg-white px-3 py-2 text-xs text-[#1E2022]"
+            />
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const text = `Here are the selected ${event.title} photos for ${event.client}.\nLink: ${guestShare.url}\nAccess Code: ${guestShare.pin}`;
+                  void navigator.clipboard.writeText(text).then(
+                    () => {
+                      setMessage("Copied guest link and 6-digit code!");
+                      setMessageError(false);
+                    },
+                    () => {
+                      setMessage("Could not copy automatically.");
+                      setMessageError(true);
+                    }
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2A5C55] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#224A44]"
+              >
+                <Copy size={13} />
+                Copy Link + Code
+              </button>
+
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `Here are the selected ${event.title} photos for ${event.client}!\nGallery Link: ${guestShare.url}\n6-Digit Access Code: ${guestShare.pin}`
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1ebe5d]"
+              >
+                <MessageCircle size={13} />
+                Send on WhatsApp
+              </a>
+
+              <a
+                href={guestShare.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E4DF] bg-white px-3 py-1.5 text-xs font-semibold text-[#1E2022] hover:bg-[#FAF9F6]"
+              >
+                <ArrowUpRight size={13} />
+                Open
+              </a>
+            </div>
+          </div>
+        )}
 
         {message && (
           <p

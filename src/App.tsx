@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   Settings,
+  Share2,
   Users,
   X,
 } from "lucide-react";
@@ -20,6 +21,7 @@ import type { DatabaseEvent, StudioEvent } from "./types/studio";
 
 const AuthPanel = lazy(() => import("./features/auth/AuthPanel"));
 const ClientGallery = lazy(() => import("./features/gallery/ClientGallery"));
+const GuestGallery = lazy(() => import("./features/gallery/GuestGallery"));
 const DashboardOverview = lazy(
   () => import("./features/dashboard/DashboardOverview")
 );
@@ -39,6 +41,11 @@ const PhotoGalleriesPage = lazy(() =>
     default: m.PhotoGalleriesPage,
   }))
 );
+const GuestGalleriesPage = lazy(() =>
+  import("./features/workspace/WorkspacePages").then((m) => ({
+    default: m.GuestGalleriesPage,
+  }))
+);
 const ClientsPage = lazy(() =>
   import("./features/workspace/WorkspacePages").then((m) => ({
     default: m.ClientsPage,
@@ -54,6 +61,7 @@ type NavPage =
   | "Dashboard"
   | "Events"
   | "Photo galleries"
+  | "Guest galleries"
   | "Clients"
   | "Settings";
 
@@ -61,6 +69,7 @@ const navItems: { label: NavPage; icon: typeof LayoutDashboard }[] = [
   { label: "Dashboard", icon: LayoutDashboard },
   { label: "Events", icon: CalendarDays },
   { label: "Photo galleries", icon: Images },
+  { label: "Guest galleries", icon: Share2 },
   { label: "Clients", icon: Users },
   { label: "Settings", icon: Settings },
 ];
@@ -578,6 +587,16 @@ function StudioDashboard({
                   onCreateEvent={() => openCreateForm()}
                 />
               </Suspense>
+            ) : activePage === "Guest galleries" ? (
+              <Suspense fallback={pageFallback}>
+                <GuestGalleriesPage
+                  events={events}
+                  onViewSelections={(summary) => {
+                    const full = events.find((item) => item.id === summary.id);
+                    if (full) setSelectionEvent(full);
+                  }}
+                />
+              </Suspense>
             ) : activePage === "Clients" ? (
               <Suspense fallback={pageFallback}>
                 <ClientsPage
@@ -872,6 +891,18 @@ export default function App() {
       <p className="mt-3 text-sm font-medium text-[#687076]">{label}</p>
     </main>
   );
+
+  const guestMatch = window.location.pathname.match(
+    /^\/guest\/([^/]+)\/?$/
+  );
+
+  if (guestMatch) {
+    return (
+      <Suspense fallback={fullPageLoader("Loading guest photo gallery...")}>
+        <GuestGallery token={decodeURIComponent(guestMatch[1])} />
+      </Suspense>
+    );
+  }
 
   const galleryMatch = window.location.pathname.match(
     /^\/gallery\/([^/]+)\/?$/
