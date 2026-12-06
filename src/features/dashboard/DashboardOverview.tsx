@@ -277,25 +277,59 @@ export default function DashboardOverview({
         {loadingEvents ? (
           <div className="p-5 text-sm text-[#687076]">Loading...</div>
         ) : recentEvents.length === 0 ? (
-          <div className="p-8 text-center">
-            <p className="text-sm font-semibold text-[#1E2022]">No events yet</p>
-            <p className="mt-1 text-xs text-[#687076]">
-              Create your first photography event to get started.
+          <div className="p-6 sm:p-8">
+            <p className="text-sm font-semibold text-[#1E2022]">
+              Get started in 3 steps
             </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-lg border border-[#E6E4DF] bg-[#FAF9F6] p-4">
+                <p className="text-xs font-semibold text-[#2A5C55]">Step 1</p>
+                <p className="mt-1 text-sm font-semibold text-[#1E2022]">
+                  Create an event
+                </p>
+                <p className="mt-1 text-xs text-[#687076]">
+                  Add client name, event date, and album photo limit.
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#E6E4DF] bg-[#FAF9F6] p-4">
+                <p className="text-xs font-semibold text-[#2A5C55]">Step 2</p>
+                <p className="mt-1 text-sm font-semibold text-[#1E2022]">
+                  Upload photos
+                </p>
+                <p className="mt-1 text-xs text-[#687076]">
+                  Drag &amp; drop JPEGs; fast thumbnails are auto-created.
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#E6E4DF] bg-[#FAF9F6] p-4">
+                <p className="text-xs font-semibold text-[#2A5C55]">Step 3</p>
+                <p className="mt-1 text-sm font-semibold text-[#1E2022]">
+                  Share via WhatsApp
+                </p>
+                <p className="mt-1 text-xs text-[#687076]">
+                  Client selects photos with no login; you export CSV.
+                </p>
+              </div>
+            </div>
             <button
               type="button"
               onClick={onCreateEvent}
-              className="mt-4 rounded-lg bg-[#2A5C55] px-4 py-2 text-xs font-semibold text-white hover:bg-[#224A44]"
+              className="mt-5 rounded-lg bg-[#2A5C55] px-4 py-2 text-xs font-semibold text-white hover:bg-[#224A44]"
             >
-              Create first event
+              Create your first event
             </button>
           </div>
         ) : (
           <div className="divide-y divide-[#E6E4DF]">
             {recentEvents.map((event) => (
-              <div
+              <button
                 key={event.id}
-                className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 hover:bg-[#FAF9F6]/60"
+                type="button"
+                onClick={() =>
+                  event.status === "Completed"
+                    ? onViewSelections(event)
+                    : onManagePhotos(event)
+                }
+                className="flex w-full flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-[#FAF9F6]"
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[#1E2022]">
@@ -319,7 +353,7 @@ export default function DashboardOverview({
                     {event.status}
                   </span>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         )}

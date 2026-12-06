@@ -116,7 +116,12 @@ Deno.serve(async (req) => {
     }
 
     return Response.json(
-      { success: true, token },
+      {
+        success: true,
+        token,
+        password_protected: Boolean(passwordHash),
+        expires_at: expiresAt,
+      },
       { status: 200, headers: corsHeaders }
     );
   } catch (err) {

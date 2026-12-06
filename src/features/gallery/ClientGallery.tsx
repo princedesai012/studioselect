@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Lock,
   Maximize2,
+  RefreshCw,
   X,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
@@ -41,13 +42,18 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
   const [galleryPassword, setGalleryPassword] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
   const fetchGallery = useCallback(
-    async (passwordAttempt?: string): Promise<void> => {
-      setLoading(true);
+    async (passwordAttempt?: string, isSoftRefresh = false): Promise<void> => {
+      if (isSoftRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
       setError("");
 
       const { data, error: functionError } = await supabase.functions.invoke(
@@ -63,6 +69,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
       if (functionError) {
         setError(functionError.message || "Unable to load this gallery.");
         setLoading(false);
+        setRefreshing(false);
         return;
       }
 
@@ -72,12 +79,14 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
           setError(data?.error || "Incorrect gallery password.");
         }
         setLoading(false);
+        setRefreshing(false);
         return;
       }
 
       if (!data?.event || !Array.isArray(data.photos)) {
         setError(data?.error || "Gallery link is invalid or unavailable.");
         setLoading(false);
+        setRefreshing(false);
         return;
       }
 
@@ -93,6 +102,10 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
           : []
       );
       setLoading(false);
+      setRefreshing(false);
+      if (isSoftRefresh) {
+        setMessage("Gallery refreshed.");
+      }
     },
     [token]
   );
@@ -353,19 +366,37 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
               )}
             </div>
 
-            {isLocked ? (
-              <span className="rounded-md bg-[#3D8B7D]/15 px-3 py-1 text-xs font-semibold text-[#2A5C55] ring-1 ring-[#3D8B7D]/30">
-                Final selection submitted · Locked
-              </span>
-            ) : isAtLimit ? (
-              <span className="rounded-md bg-[#C87D28]/12 px-3 py-1 text-xs font-semibold tabular-nums text-[#C87D28] ring-1 ring-[#C87D28]/30">
-                Album limit reached ({gallery.event.selection_limit})
-              </span>
-            ) : (
-              <span className="rounded-md bg-[#FAF9F6] px-3 py-1 text-xs font-semibold tabular-nums text-[#687076] ring-1 ring-[#E6E4DF]">
-                {remainingCount} remaining
-              </span>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={refreshing || saving}
+                onClick={() =>
+                  void fetchGallery(galleryPassword || undefined, true)
+                }
+                aria-label="Refresh gallery"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#E6E4DF] bg-white px-2.5 py-1 text-xs font-semibold text-[#1E2022] hover:bg-[#FAF9F6] disabled:opacity-60"
+              >
+                <RefreshCw
+                  size={13}
+                  className={refreshing ? "animate-spin" : ""}
+                />
+                {refreshing ? "Refreshing..." : "Refresh"}
+              </button>
+
+              {isLocked ? (
+                <span className="rounded-md bg-[#3D8B7D]/15 px-3 py-1 text-xs font-semibold text-[#2A5C55] ring-1 ring-[#3D8B7D]/30">
+                  Final selection submitted · Locked
+                </span>
+              ) : isAtLimit ? (
+                <span className="rounded-md bg-[#C87D28]/12 px-3 py-1 text-xs font-semibold tabular-nums text-[#C87D28] ring-1 ring-[#C87D28]/30">
+                  Album limit reached ({gallery.event.selection_limit})
+                </span>
+              ) : (
+                <span className="rounded-md bg-[#FAF9F6] px-3 py-1 text-xs font-semibold tabular-nums text-[#687076] ring-1 ring-[#E6E4DF]">
+                  {remainingCount} remaining
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="mt-5">
@@ -473,7 +504,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                       type="button"
                       onClick={() => setLightboxIndex(index)}
                       aria-label={`Preview ${photo.file_name}`}
-                      className="block w-full overflow-hidden bg-[#FAF9F6]"
+                      className="relative block w-full overflow-hidden bg-[#FAF9F6]"
                     >
                       <img
                         src={photo.url}
@@ -481,6 +512,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                         loading="lazy"
                         className="aspect-square w-full object-cover transition duration-300 group-hover:scale-[1.02]"
                       />
+                      <span className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/30 to-transparent" />
                     </button>
 
                     <button
@@ -536,10 +568,18 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
 
         {!isLocked && (
           <div className="sticky bottom-4 mt-8 flex flex-col items-stretch justify-between gap-3 rounded-xl border border-[#E6E4DF] bg-white/95 p-4 shadow-md backdrop-blur sm:flex-row sm:items-center">
-            <p className="text-sm font-semibold tabular-nums text-[#1E2022]">
-              {selectedPhotoIds.length} of {gallery.event.selection_limit}{" "}
-              photos selected
-            </p>
+            <div>
+              <p className="text-sm font-semibold tabular-nums text-[#1E2022]">
+                {selectedPhotoIds.length} of {gallery.event.selection_limit}{" "}
+                photos selected
+              </p>
+              {isAtLimit && (
+                <p className="mt-0.5 text-xs font-medium text-[#C87D28]">
+                  Included album limit reached — unselect a photo to swap, or
+                  submit your selection.
+                </p>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"

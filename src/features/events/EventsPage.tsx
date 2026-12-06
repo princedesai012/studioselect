@@ -271,28 +271,29 @@ export default function EventsPage({
                     type="button"
                     disabled={generatingLinkEventId === event.id}
                     onClick={() => onShareLink(event)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A5C55]/40 bg-[#2A5C55]/5 px-2.5 py-1.5 text-xs font-semibold text-[#2A5C55] hover:bg-[#2A5C55]/10 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A5C55]/35 bg-[#2A5C55]/8 px-2.5 py-1.5 text-xs font-semibold text-[#2A5C55] hover:bg-[#2A5C55]/15 disabled:opacity-50"
                   >
                     <Link size={13} />
-                    {generatingLinkEventId === event.id
-                      ? "Generating..."
-                      : "Gallery Link"}
+                    {generatingLinkEventId === event.id ? "..." : "Share"}
                   </button>
                   <button
                     type="button"
+                    title="Edit event"
+                    aria-label={`Edit ${event.client}`}
                     onClick={() => onEditEvent(event)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E4DF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1E2022] hover:bg-[#FAF9F6]"
+                    className="inline-flex items-center justify-center rounded-lg border border-[#E6E4DF] bg-white p-1.5 text-[#687076] hover:bg-[#FAF9F6] hover:text-[#1E2022]"
                   >
-                    <Pencil size={13} /> Edit
+                    <Pencil size={14} />
                   </button>
                   <button
                     type="button"
+                    title="Delete event"
+                    aria-label={`Delete ${event.client}`}
                     disabled={deletingEventId === event.id}
                     onClick={() => onDeleteEvent(event)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    className="inline-flex items-center justify-center rounded-lg border border-[#E6E4DF] bg-white p-1.5 text-[#687076] hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
                   >
-                    <Trash2 size={13} />
-                    {deletingEventId === event.id ? "Deleting..." : "Delete"}
+                    <Trash2 size={14} />
                   </button>
                 </div>
               </div>

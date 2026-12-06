@@ -1,16 +1,14 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  ArrowUpRight,
   CalendarDays,
   Camera,
-  Copy,
   Images,
   LayoutDashboard,
   LogOut,
   Menu,
-  MessageCircle,
   Plus,
+  RefreshCw,
   Settings,
   Users,
   X,
@@ -82,6 +80,7 @@ function StudioDashboard({
 }) {
   const [events, setEvents] = useState<StudioEvent[]>([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [activePage, setActivePage] = useState<NavPage>("Dashboard");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -112,17 +111,22 @@ function StudioDashboard({
   const [notice, setNotice] = useState("");
   const [noticeError, setNoticeError] = useState(false);
   const [galleryLink, setGalleryLink] = useState("");
-  const [galleryLinkEvent, setGalleryLinkEvent] = useState<StudioEvent | null>(
-    null
-  );
   const [galleryLinkMessage, setGalleryLinkMessage] = useState("");
+  const [galleryLinkError, setGalleryLinkError] = useState("");
 
-  // Load events and real selection counts for the studio.
   useEffect(() => {
-    let cancelled = false;
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 4500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
-    async function loadEvents() {
-      setLoadingEvents(true);
+  const fetchStudioEvents = useCallback(
+    async (isSoftRefresh = false) => {
+      if (isSoftRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoadingEvents(true);
+      }
 
       const { data, error } = await supabase
         .from("events")
@@ -132,12 +136,11 @@ function StudioDashboard({
         .eq("studio_id", studioId)
         .order("created_at", { ascending: false });
 
-      if (cancelled) return;
-
       if (error) {
         setNotice("Could not load events: " + error.message);
         setNoticeError(true);
         setLoadingEvents(false);
+        setRefreshing(false);
         return;
       }
 
@@ -152,8 +155,6 @@ function StudioDashboard({
             "event_id",
             rows.map((row) => row.id)
           );
-
-        if (cancelled) return;
 
         for (const row of selectionRows ?? []) {
           const id = row.event_id as string;
@@ -170,14 +171,28 @@ function StudioDashboard({
         )
       );
       setLoadingEvents(false);
+      setRefreshing(false);
+
+      if (isSoftRefresh) {
+        setNotice("Data refreshed.");
+        setNoticeError(false);
+      }
+    },
+    [studioId]
+  );
+
+  // Load events and real selection counts for the studio.
+  useEffect(() => {
+    let cancelled = false;
+    async function init() {
+      if (cancelled) return;
+      await fetchStudioEvents(false);
     }
-
-    void loadEvents();
-
+    void init();
     return () => {
       cancelled = true;
     };
-  }, [studioId]);
+  }, [fetchStudioEvents]);
 
   function openCreateForm(
     prefillClient = "",
@@ -202,6 +217,13 @@ function StudioDashboard({
     });
   }
 
+  function openGalleryModal(event: StudioEvent) {
+    setGalleryLink("");
+    setGalleryLinkMessage("");
+    setGalleryLinkError("");
+    setLinkModalEvent(event);
+  }
+
   async function generateGalleryLink(
     event: StudioEvent,
     passwordValue = "",
@@ -209,8 +231,8 @@ function StudioDashboard({
   ) {
     setGeneratingLinkEventId(event.id);
     setGalleryLink("");
-    setGalleryLinkEvent(null);
     setGalleryLinkMessage("");
+    setGalleryLinkError("");
 
     const parsedDays = Number(expiryDaysValue);
     const expiresInDays =
@@ -237,14 +259,18 @@ function StudioDashboard({
       }
 
       const link = `${window.location.origin}/gallery/${data.token}`;
-      setGalleryLink(link);
-      setGalleryLinkEvent(event);
-      setGalleryLinkMessage(
-        passwordValue.trim()
-          ? "Password-protected gallery link generated successfully."
-          : "Gallery link generated successfully."
-      );
-      setLinkModalEvent(null);
+      if (passwordValue.trim() && data.password_protected !== true) {
+        setGalleryLinkError(
+          "Link was generated, but your live Supabase Edge Function has not been updated for password protection yet. Run migration 20261201000001 and deploy the updated Edge Functions from supabase/functions/."
+        );
+      } else {
+        setGalleryLink(link);
+        setGalleryLinkMessage(
+          passwordValue.trim()
+            ? "Password-protected link ready to share."
+            : "Private gallery link ready to share."
+        );
+      }
 
       setEvents((current) =>
         current.map((item) =>
@@ -254,7 +280,7 @@ function StudioDashboard({
         )
       );
     } catch (error) {
-      setGalleryLinkMessage(
+      setGalleryLinkError(
         error instanceof Error
           ? error.message
           : "Unable to generate gallery link."
@@ -305,6 +331,8 @@ function StudioDashboard({
     setNotice("Event and associated photos successfully deleted.");
   }
 
+  const studioInitial = (studioName.trim()[0] || "S").toUpperCase();
+
   const pageFallback = (
     <div className="h-48 animate-pulse rounded-xl border border-[#E6E4DF] bg-white p-6" />
   );
@@ -320,9 +348,9 @@ function StudioDashboard({
             </div>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-bold tracking-tight text-white">
-                {studioName || "StudioSelect"}
+                StudioSelect
               </h1>
-              <p className="text-[11px] text-white/60">Studio workspace</p>
+              <p className="text-[11px] text-white/60">Client proofing</p>
             </div>
           </div>
 
@@ -339,25 +367,48 @@ function StudioDashboard({
                   setActivePage(label);
                   setNotice("");
                 }}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition ${
                   activePage === label
                     ? "bg-[#2A5C55] text-white"
                     : "text-white/75 hover:bg-white/10 hover:text-white"
                 }`}
               >
-                <Icon size={16} />
-                {label}
+                <span className="flex items-center gap-2.5">
+                  <Icon size={16} />
+                  {label}
+                </span>
+                {label === "Events" && events.length > 0 && (
+                  <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[11px] tabular-nums text-white/85">
+                    {events.length}
+                  </span>
+                )}
               </button>
             ))}
           </nav>
 
-          <div className="mt-auto rounded-lg border border-white/10 bg-white/5 p-3.5">
-            <p className="text-xs font-semibold text-white/90">
-              Client Proofing
-            </p>
-            <p className="mt-1 text-xs leading-5 text-white/60">
-              Color-accurate galleries &amp; clean CSV exports.
-            </p>
+          <div className="mt-auto flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/5 p-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#2A5C55] text-xs font-bold text-white">
+                {studioInitial}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-white">
+                  {studioName || "My Studio"}
+                </p>
+                <p className="truncate text-[11px] text-white/55">
+                  {userEmail || "Studio owner"}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              title="Sign out"
+              aria-label="Sign out"
+              onClick={() => void onSignOut()}
+              className="rounded-md p-1.5 text-white/60 hover:bg-white/10 hover:text-white"
+            >
+              <LogOut size={15} />
+            </button>
           </div>
         </aside>
 
@@ -444,6 +495,23 @@ function StudioDashboard({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                disabled={refreshing}
+                onClick={() => void fetchStudioEvents(true)}
+                title="Refresh data"
+                aria-label="Refresh workspace data"
+                className="flex items-center gap-1.5 rounded-lg border border-[#E6E4DF] bg-white px-3 py-2 text-sm font-semibold text-[#1E2022] hover:bg-[#FAF9F6] disabled:opacity-60"
+              >
+                <RefreshCw
+                  size={15}
+                  className={refreshing ? "animate-spin" : ""}
+                />
+                <span className="hidden sm:inline">
+                  {refreshing ? "Refreshing..." : "Refresh"}
+                </span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => void onSignOut()}
                 className="flex items-center gap-2 rounded-lg border border-[#E6E4DF] bg-white px-3 py-2 text-sm font-semibold text-[#1E2022] hover:bg-[#FAF9F6]"
               >
@@ -464,102 +532,6 @@ function StudioDashboard({
           </header>
 
           <div className="mx-auto max-w-7xl p-5 sm:p-8">
-            {notice && (
-              <div
-                role={noticeError ? "alert" : "status"}
-                className={`mb-5 flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${
-                  noticeError
-                    ? "border-red-200 bg-red-50 text-red-800"
-                    : "border-[#3D8B7D]/30 bg-[#3D8B7D]/10 text-[#2A5C55]"
-                }`}
-              >
-                <span>{notice}</span>
-                <button
-                  type="button"
-                  aria-label="Dismiss notification"
-                  onClick={() => setNotice("")}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            )}
-
-            {galleryLink && (
-              <div className="mb-5 rounded-xl border border-[#3D8B7D]/35 bg-[#3D8B7D]/10 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-[#2A5C55]">
-                      Client gallery link is ready
-                    </p>
-                    <p className="mt-1 text-sm text-[#1E2022]/80">
-                      {galleryLinkMessage ||
-                        "Share this private link with your client."}
-                    </p>
-                    <input
-                      aria-label="Generated client gallery link"
-                      readOnly
-                      value={galleryLink}
-                      onFocus={(event) => event.currentTarget.select()}
-                      className="mt-3 w-full rounded-lg border border-[#E6E4DF] bg-white px-3 py-2 text-sm text-[#1E2022]"
-                    />
-                  </div>
-
-                  <div className="flex shrink-0 flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(galleryLink).then(
-                          () =>
-                            setGalleryLinkMessage(
-                              "Gallery link copied to clipboard."
-                            ),
-                          () =>
-                            setGalleryLinkMessage(
-                              "Copy failed. Select and copy the link manually."
-                            )
-                        );
-                      }}
-                      className="inline-flex items-center gap-2 rounded-lg bg-[#2A5C55] px-3 py-2 text-sm font-semibold text-white hover:bg-[#224A44]"
-                    >
-                      <Copy size={15} />
-                      Copy link
-                    </button>
-                    <a
-                      href={`https://wa.me/?text=${encodeURIComponent(
-                        galleryLinkEvent
-                          ? `Hi ${galleryLinkEvent.client}, please select up to ${galleryLinkEvent.limit} photos for your ${galleryLinkEvent.title} album here: ${galleryLink}`
-                          : `Please select your album photos here: ${galleryLink}`
-                      )}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 rounded-lg bg-[#25D366] px-3 py-2 text-sm font-semibold text-white hover:bg-[#1ebe5d]"
-                    >
-                      <MessageCircle size={15} />
-                      WhatsApp
-                    </a>
-                    <a
-                      href={galleryLink}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 rounded-lg border border-[#E6E4DF] bg-white px-3 py-2 text-sm font-semibold text-[#1E2022] hover:bg-[#FAF9F6]"
-                    >
-                      <ArrowUpRight size={15} />
-                      Open
-                    </a>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {galleryLinkMessage && !galleryLink && (
-              <div
-                role="alert"
-                className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-              >
-                {galleryLinkMessage}
-              </div>
-            )}
-
             {activePage === "Dashboard" ? (
               <Suspense fallback={pageFallback}>
                 <DashboardOverview
@@ -569,7 +541,7 @@ function StudioDashboard({
                   onViewAllEvents={() => setActivePage("Events")}
                   onManagePhotos={(event) => setPhotoEvent(event)}
                   onViewSelections={(event) => setSelectionEvent(event)}
-                  onShareLink={(event) => setLinkModalEvent(event)}
+                  onShareLink={(event) => openGalleryModal(event)}
                 />
               </Suspense>
             ) : activePage === "Events" ? (
@@ -582,7 +554,7 @@ function StudioDashboard({
                   onCreateEvent={() => openCreateForm()}
                   onManagePhotos={(event) => setPhotoEvent(event)}
                   onViewSelections={(event) => setSelectionEvent(event)}
-                  onShareLink={(event) => setLinkModalEvent(event)}
+                  onShareLink={(event) => openGalleryModal(event)}
                   onEditEvent={(event) => openEditForm(event)}
                   onDeleteEvent={(event) => void deleteEvent(event)}
                 />
@@ -601,7 +573,7 @@ function StudioDashboard({
                   }}
                   onShareLink={(summary) => {
                     const full = events.find((item) => item.id === summary.id);
-                    if (full) setLinkModalEvent(full);
+                    if (full) openGalleryModal(full);
                   }}
                   onCreateEvent={() => openCreateForm()}
                 />
@@ -630,6 +602,27 @@ function StudioDashboard({
         </main>
       </div>
 
+      {notice && (
+        <div
+          role={noticeError ? "alert" : "status"}
+          className={`animate-modal-in fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg ${
+            noticeError
+              ? "border-red-200 bg-red-50 text-red-800"
+              : "border-[#E6E4DF] bg-white text-[#1E2022]"
+          }`}
+        >
+          <span className="flex-1">{notice}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => setNotice("")}
+            className="rounded p-0.5 text-[#687076] hover:text-[#1E2022]"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
       {photoEvent && (
         <Suspense fallback={null}>
           <PhotoManagerModal
@@ -644,6 +637,9 @@ function StudioDashboard({
           <GalleryLinkModal
             event={linkModalEvent}
             busy={generatingLinkEventId === linkModalEvent.id}
+            generatedLink={galleryLink}
+            statusMessage={galleryLinkMessage}
+            errorMessage={galleryLinkError}
             onClose={() => setLinkModalEvent(null)}
             onGenerate={generateGalleryLink}
           />
