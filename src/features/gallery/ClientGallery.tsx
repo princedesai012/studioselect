@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Lock,
   Maximize2,
+  RefreshCw,
   X,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
@@ -41,13 +42,18 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
   const [galleryPassword, setGalleryPassword] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
   const fetchGallery = useCallback(
-    async (passwordAttempt?: string): Promise<void> => {
-      setLoading(true);
+    async (passwordAttempt?: string, isSoftRefresh = false): Promise<void> => {
+      if (isSoftRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
       setError("");
 
       const { data, error: functionError } = await supabase.functions.invoke(
@@ -63,6 +69,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
       if (functionError) {
         setError(functionError.message || "Unable to load this gallery.");
         setLoading(false);
+        setRefreshing(false);
         return;
       }
 
@@ -72,12 +79,14 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
           setError(data?.error || "Incorrect gallery password.");
         }
         setLoading(false);
+        setRefreshing(false);
         return;
       }
 
       if (!data?.event || !Array.isArray(data.photos)) {
         setError(data?.error || "Gallery link is invalid or unavailable.");
         setLoading(false);
+        setRefreshing(false);
         return;
       }
 
@@ -93,6 +102,10 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
           : []
       );
       setLoading(false);
+      setRefreshing(false);
+      if (isSoftRefresh) {
+        setMessage("Gallery refreshed.");
+      }
     },
     [token]
   );
@@ -236,18 +249,18 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-[#faf8f5] px-4 py-8 sm:px-6 sm:py-10">
+      <main className="min-h-screen bg-[#FAF9F6] px-4 py-8 sm:px-6 sm:py-10">
         <div className="mx-auto max-w-6xl space-y-6">
-          <div className="animate-pulse rounded-2xl border border-stone-200/80 bg-white p-6 shadow-sm">
-            <div className="h-3 w-32 rounded bg-stone-200" />
-            <div className="mt-3 h-8 w-64 rounded bg-stone-200" />
-            <div className="mt-5 h-2 w-full rounded-full bg-stone-100" />
+          <div className="animate-pulse rounded-xl border border-[#E6E4DF] bg-white p-6">
+            <div className="h-3 w-32 rounded bg-[#E6E4DF]" />
+            <div className="mt-3 h-7 w-64 rounded bg-[#E6E4DF]" />
+            <div className="mt-5 h-2 w-full rounded-full bg-[#FAF9F6]" />
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {Array.from({ length: 8 }).map((_, i) => (
               <div
                 key={i}
-                className="aspect-square animate-pulse rounded-xl border border-stone-200/60 bg-stone-200/60"
+                className="aspect-square animate-pulse rounded-lg border border-[#E6E4DF] bg-[#E6E4DF]/60"
               />
             ))}
           </div>
@@ -258,15 +271,15 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
 
   if (requiresPassword && !gallery) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#faf8f5] p-6">
-        <section className="animate-modal-in w-full max-w-sm rounded-2xl border border-stone-200 bg-white p-7 shadow-sm">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-stone-900 text-white">
-            <Lock size={20} />
+      <main className="flex min-h-screen items-center justify-center bg-[#FAF9F6] p-6">
+        <section className="animate-modal-in w-full max-w-sm rounded-xl border border-[#E6E4DF] bg-white p-6">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#2A5C55] text-white">
+            <Lock size={18} />
           </div>
-          <h1 className="mt-4 font-serif text-2xl font-bold text-stone-900">
+          <h1 className="mt-4 text-lg font-bold text-[#1E2022]">
             Private gallery
           </h1>
-          <p className="mt-1 text-sm text-stone-500">
+          <p className="mt-1 text-sm text-[#687076]">
             Enter the password shared by your photography studio to view and
             select photos.
           </p>
@@ -285,7 +298,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
               value={passwordInput}
               onChange={(e) => setPasswordInput(e.target.value)}
               placeholder="Enter gallery password"
-              className="w-full rounded-xl border border-zinc-300 px-3.5 py-2.5 text-sm outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10"
+              className="w-full rounded-lg border border-[#E6E4DF] px-3 py-2 text-sm text-[#1E2022] outline-none focus:border-[#2A5C55] focus:ring-2 focus:ring-[#2A5C55]/15"
             />
             {error && (
               <p role="alert" className="text-sm text-red-700">
@@ -294,7 +307,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
             )}
             <button
               type="submit"
-              className="w-full rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-800"
+              className="w-full rounded-lg bg-[#2A5C55] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#224A44]"
             >
               Unlock gallery
             </button>
@@ -306,10 +319,10 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
 
   if (error && !gallery) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-zinc-50 p-6">
-        <div className="max-w-md rounded-2xl border border-zinc-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-2xl font-bold">Gallery unavailable</h1>
-          <p className="mt-3 text-sm text-zinc-600">{error}</p>
+      <main className="flex min-h-screen items-center justify-center bg-[#FAF9F6] p-6">
+        <div className="max-w-md rounded-xl border border-[#E6E4DF] bg-white p-8 text-center">
+          <h1 className="text-xl font-bold text-[#1E2022]">Gallery unavailable</h1>
+          <p className="mt-3 text-sm text-[#687076]">{error}</p>
         </div>
       </main>
     );
@@ -330,20 +343,20 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
     lightboxIndex !== null ? displayedPhotos[lightboxIndex] ?? null : null;
 
   return (
-    <main className="min-h-screen bg-[#faf8f5] px-4 py-8 sm:px-6 sm:py-10">
+    <main className="min-h-screen bg-[#FAF9F6] px-4 py-8 text-[#1E2022] sm:px-6 sm:py-10">
       <div className="mx-auto max-w-6xl">
-        <header className="mb-8 rounded-2xl border border-stone-200/80 bg-white p-6 shadow-sm sm:p-8">
+        <header className="mb-8 rounded-xl border border-[#E6E4DF] bg-white p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-stone-400">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#2A5C55]">
                 <Camera size={13} />
-                Client Album Proofing
+                Album Selection
               </p>
-              <h1 className="mt-2 font-serif text-3xl font-bold tracking-tight text-stone-900 sm:text-4xl">
+              <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#1E2022] sm:text-3xl">
                 {gallery.event.event_name}
               </h1>
               {gallery.event.event_date && (
-                <p className="mt-1 text-sm text-stone-500">
+                <p className="mt-1 text-sm text-[#687076]">
                   {new Date(gallery.event.event_date).toLocaleDateString(undefined, {
                     year: "numeric",
                     month: "long",
@@ -353,43 +366,65 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
               )}
             </div>
 
-            {isLocked ? (
-              <span className="rounded-full bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
-                Final selection submitted · Locked
-              </span>
-            ) : (
-              <span className="rounded-full bg-stone-100 px-3.5 py-1.5 text-xs font-semibold tabular-nums text-stone-700">
-                {remainingCount} remaining
-              </span>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={refreshing || saving}
+                onClick={() =>
+                  void fetchGallery(galleryPassword || undefined, true)
+                }
+                aria-label="Refresh gallery"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#E6E4DF] bg-white px-2.5 py-1 text-xs font-semibold text-[#1E2022] hover:bg-[#FAF9F6] disabled:opacity-60"
+              >
+                <RefreshCw
+                  size={13}
+                  className={refreshing ? "animate-spin" : ""}
+                />
+                {refreshing ? "Refreshing..." : "Refresh"}
+              </button>
+
+              {isLocked ? (
+                <span className="rounded-md bg-[#3D8B7D]/15 px-3 py-1 text-xs font-semibold text-[#2A5C55] ring-1 ring-[#3D8B7D]/30">
+                  Final selection submitted · Locked
+                </span>
+              ) : isAtLimit ? (
+                <span className="rounded-md bg-[#C87D28]/12 px-3 py-1 text-xs font-semibold tabular-nums text-[#C87D28] ring-1 ring-[#C87D28]/30">
+                  Album limit reached ({gallery.event.selection_limit})
+                </span>
+              ) : (
+                <span className="rounded-md bg-[#FAF9F6] px-3 py-1 text-xs font-semibold tabular-nums text-[#687076] ring-1 ring-[#E6E4DF]">
+                  {remainingCount} remaining
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="mt-6">
+          <div className="mt-5">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="text-stone-500">
+              <span className="text-[#687076]">
                 {gallery.photos.length} photos in gallery
               </span>
-              <span className="font-semibold tabular-nums text-stone-900">
+              <span className="font-semibold tabular-nums text-[#1E2022]">
                 {selectedPhotoIds.length} / {gallery.event.selection_limit}{" "}
                 selected
               </span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-stone-100">
+            <div className="h-1.5 overflow-hidden rounded-full bg-[#E6E4DF]">
               <div
-                className="h-full rounded-full bg-emerald-600 transition-all duration-300"
+                className="h-full rounded-full bg-[#2A5C55] transition-all duration-300"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
           </div>
 
-          <p className="mt-4 text-sm text-stone-500">
+          <p className="mt-4 text-sm text-[#687076]">
             {isLocked
               ? "Your final selection has been submitted. You can preview your chosen photos below."
-              : "Tap Select on any photo to include it in your album, or tap the image to view full screen."}
+              : "Click Select on any photo to include it in your album, or click the image to view full screen."}
           </p>
 
           {gallery.photos.length > 0 && (
-            <div className="mt-5 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -397,10 +432,10 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                   setVisibleCount(48);
                   setLightboxIndex(null);
                 }}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                   filterMode === "all"
-                    ? "bg-stone-900 text-white shadow-sm"
-                    : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+                    ? "bg-[#2A5C55] text-white"
+                    : "border border-[#E6E4DF] bg-white text-[#687076] hover:bg-[#FAF9F6]"
                 }`}
               >
                 All photos ({gallery.photos.length})
@@ -412,10 +447,10 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                   setVisibleCount(48);
                   setLightboxIndex(null);
                 }}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                   filterMode === "selected"
-                    ? "bg-emerald-600 text-white shadow-sm"
-                    : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+                    ? "bg-[#3D8B7D] text-white"
+                    : "border border-[#E6E4DF] bg-white text-[#687076] hover:bg-[#FAF9F6]"
                 }`}
               >
                 Selected only ({selectedPhotoIds.length})
@@ -427,7 +462,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
         {error && (
           <div
             role="alert"
-            className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700"
+            className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3.5 text-sm text-red-700"
           >
             {error}
           </div>
@@ -435,18 +470,18 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
         {message && (
           <div
             role="status"
-            className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-3.5 text-sm text-blue-800"
+            className="mb-4 rounded-lg border border-[#C87D28]/30 bg-[#C87D28]/10 p-3.5 text-sm text-[#9A5E1A]"
           >
             {message}
           </div>
         )}
 
         {gallery.photos.length === 0 ? (
-          <div className="rounded-2xl border border-zinc-200 bg-white p-10 text-center text-sm text-zinc-500">
+          <div className="rounded-xl border border-[#E6E4DF] bg-white p-10 text-center text-sm text-[#687076]">
             No photos have been uploaded yet.
           </div>
         ) : displayedPhotos.length === 0 ? (
-          <div className="rounded-2xl border border-zinc-200 bg-white p-10 text-center text-sm text-zinc-500">
+          <div className="rounded-xl border border-[#E6E4DF] bg-white p-10 text-center text-sm text-[#687076]">
             No photos selected yet. Switch to &ldquo;All photos&rdquo; to start
             choosing.
           </div>
@@ -459,17 +494,17 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                 return (
                   <div
                     key={photo.id}
-                    className={`group relative overflow-hidden rounded-xl bg-white shadow-sm ring-2 transition ${
+                    className={`group relative overflow-hidden rounded-lg border bg-white transition ${
                       selected
-                        ? "ring-emerald-500"
-                        : "ring-transparent hover:ring-zinc-300"
+                        ? "border-[#3D8B7D] ring-2 ring-[#3D8B7D]/40"
+                        : "border-[#E6E4DF] hover:border-[#687076]/50"
                     }`}
                   >
                     <button
                       type="button"
                       onClick={() => setLightboxIndex(index)}
                       aria-label={`Preview ${photo.file_name}`}
-                      className="block w-full overflow-hidden bg-zinc-100"
+                      className="relative block w-full overflow-hidden bg-[#FAF9F6]"
                     >
                       <img
                         src={photo.url}
@@ -477,13 +512,14 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                         loading="lazy"
                         className="aspect-square w-full object-cover transition duration-300 group-hover:scale-[1.02]"
                       />
+                      <span className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/30 to-transparent" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setLightboxIndex(index)}
                       aria-label={`Open ${photo.file_name} full screen`}
-                      className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white opacity-0 backdrop-blur-sm transition group-hover:opacity-100"
+                      className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#1E2022]/65 text-white opacity-0 backdrop-blur-sm transition group-hover:opacity-100"
                     >
                       <Maximize2 size={14} />
                     </button>
@@ -493,10 +529,10 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                       disabled={disabled}
                       onClick={() => togglePhoto(photo.id)}
                       aria-pressed={selected}
-                      className={`absolute right-2 top-2 inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold shadow-sm transition ${
+                      className={`absolute right-2 top-2 inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
                         selected
-                          ? "bg-emerald-600 text-white"
-                          : "bg-white/95 text-zinc-800 hover:bg-white"
+                          ? "bg-[#3D8B7D] text-white"
+                          : "bg-white/95 text-[#1E2022] ring-1 ring-[#E6E4DF] hover:bg-white"
                       } disabled:cursor-default disabled:opacity-70`}
                     >
                       {selected && <Check size={12} />}
@@ -507,7 +543,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                           : "Select"}
                     </button>
 
-                    <p className="truncate px-3 py-2 text-xs font-medium text-zinc-600">
+                    <p className="truncate px-3 py-2 text-xs font-medium text-[#1E2022]">
                       {photo.file_name}
                     </p>
                   </div>
@@ -520,7 +556,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                 <button
                   type="button"
                   onClick={() => setVisibleCount((count) => count + 48)}
-                  className="rounded-xl border border-zinc-300 bg-white px-5 py-2.5 text-sm font-semibold text-zinc-800 hover:bg-zinc-100"
+                  className="rounded-lg border border-[#E6E4DF] bg-white px-5 py-2.5 text-sm font-semibold text-[#1E2022] hover:bg-[#FAF9F6]"
                 >
                   Load more photos ({displayedPhotos.length - visibleCount}{" "}
                   remaining)
@@ -531,17 +567,25 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
         )}
 
         {!isLocked && (
-          <div className="sticky bottom-4 mt-8 flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-zinc-200 bg-white/95 p-4 shadow-lg backdrop-blur sm:flex-row sm:items-center">
-            <p className="text-sm font-semibold text-zinc-700">
-              {selectedPhotoIds.length} of {gallery.event.selection_limit}{" "}
-              photos selected
-            </p>
+          <div className="sticky bottom-4 mt-8 flex flex-col items-stretch justify-between gap-3 rounded-xl border border-[#E6E4DF] bg-white/95 p-4 shadow-md backdrop-blur sm:flex-row sm:items-center">
+            <div>
+              <p className="text-sm font-semibold tabular-nums text-[#1E2022]">
+                {selectedPhotoIds.length} of {gallery.event.selection_limit}{" "}
+                photos selected
+              </p>
+              {isAtLimit && (
+                <p className="mt-0.5 text-xs font-medium text-[#C87D28]">
+                  Included album limit reached — unselect a photo to swap, or
+                  submit your selection.
+                </p>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => void saveSelection("save")}
-                className="flex-1 rounded-xl border border-zinc-300 px-4 py-2.5 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 sm:flex-none"
+                className="flex-1 rounded-lg border border-[#E6E4DF] bg-white px-4 py-2.5 text-sm font-semibold text-[#1E2022] hover:bg-[#FAF9F6] disabled:opacity-50 sm:flex-none"
               >
                 {saving ? "Saving..." : "Save draft"}
               </button>
@@ -549,7 +593,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                 type="button"
                 disabled={saving || selectedPhotoIds.length === 0}
                 onClick={() => void saveSelection("submit")}
-                className="flex-1 rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+                className="flex-1 rounded-lg bg-[#2A5C55] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#224A44] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
               >
                 {saving ? "Please wait..." : "Submit Final Selection"}
               </button>
@@ -557,7 +601,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
           </div>
         )}
 
-        <p className="mt-10 text-center text-xs text-zinc-400">
+        <p className="mt-10 text-center text-xs text-[#687076]">
           Powered by StudioSelect
         </p>
       </div>
@@ -568,14 +612,14 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
           role="dialog"
           aria-modal="true"
           aria-label={lightboxPhoto.file_name}
-          className="fixed inset-0 z-50 flex flex-col bg-stone-950/95 text-white backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex flex-col bg-[#1E2022]/95 text-white backdrop-blur-sm"
         >
           <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-6">
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">
                 {lightboxPhoto.file_name}
               </p>
-              <p className="text-xs tabular-nums text-stone-400">
+              <p className="text-xs tabular-nums text-white/60">
                 {lightboxIndex + 1} of {displayedPhotos.length}
                 <span className="hidden sm:inline"> · ← → to navigate · Esc to close</span>
               </p>
@@ -590,10 +634,10 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
                     (!selectedPhotoIds.includes(lightboxPhoto.id) && isAtLimit)
                   }
                   onClick={() => togglePhoto(lightboxPhoto.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
                     selectedPhotoIds.includes(lightboxPhoto.id)
-                      ? "bg-emerald-600 text-white"
-                      : "bg-white text-zinc-900 hover:bg-zinc-200"
+                      ? "bg-[#3D8B7D] text-white"
+                      : "bg-white text-[#1E2022] hover:bg-[#FAF9F6]"
                   } disabled:opacity-50`}
                 >
                   {selectedPhotoIds.includes(lightboxPhoto.id) && (

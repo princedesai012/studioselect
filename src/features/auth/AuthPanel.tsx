@@ -1,33 +1,11 @@
 import { useState } from "react";
-import {
-  Camera,
-  CheckCircle2,
-  FileSpreadsheet,
-  Images,
-  MessageCircle,
-  Sparkles,
-} from "lucide-react";
+import { Camera, Check } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 
-const highlights = [
-  {
-    icon: Images,
-    title: "Fast mobile-first galleries",
-    detail:
-      "Optimized thumbnails load smoothly on 4G so clients can browse hundreds of wedding photos without lag.",
-  },
-  {
-    icon: MessageCircle,
-    title: "1-click WhatsApp sharing",
-    detail:
-      "Send a private gallery link with optional password and expiry. Clients select photos with zero login.",
-  },
-  {
-    icon: FileSpreadsheet,
-    title: "Editor-ready filename exports",
-    detail:
-      "Download exact original filenames as CSV or copy them in one click—no more screenshots or typos.",
-  },
+const capabilities = [
+  "Private, mobile-ready client galleries with no client login required",
+  "Enforced album selection limits with draft saving and final lock",
+  "One-click CSV and filename list exports for your editing team",
 ];
 
 export default function AuthPanel() {
@@ -67,7 +45,7 @@ export default function AuthPanel() {
 
         setMessage(
           data.session
-            ? "Account created. Redirecting to your studio workspace..."
+            ? "Account created. Opening your workspace..."
             : "Account created. Check your email for a confirmation link."
         );
       } else {
@@ -91,116 +69,69 @@ export default function AuthPanel() {
   }
 
   return (
-    <main className="grid min-h-screen bg-[#faf8f5] lg:grid-cols-[1.15fr_1fr]">
-      {/* LEFT BRAND / VALUE PROP PANEL */}
-      <section className="relative hidden flex-col justify-between overflow-hidden bg-stone-950 p-12 text-white lg:flex">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-amber-500/10 blur-3xl" />
-
-        <div className="relative flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-stone-950 shadow-sm">
-            <Camera size={22} />
+    <main className="grid min-h-screen bg-[#FAF9F6] text-[#1E2022] lg:grid-cols-2">
+      {/* LEFT PRODUCT OVERVIEW */}
+      <section className="hidden flex-col justify-between border-r border-[#E6E4DF] bg-white p-12 lg:flex">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2A5C55] text-white">
+            <Camera size={18} />
           </div>
-          <div>
-            <p className="font-serif text-xl font-bold tracking-tight">StudioSelect</p>
-            <p className="text-xs text-stone-400">
-              Album selection &amp; client proofing
-            </p>
-          </div>
+          <span className="text-base font-bold tracking-tight text-[#1E2022]">
+            StudioSelect
+          </span>
         </div>
 
-        <div className="relative my-auto max-w-xl py-10">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-800 bg-stone-900/80 px-3 py-1 text-xs font-medium text-emerald-400">
-            <Sparkles size={13} />
-            Built for Indian photography studios &amp; labs
-          </span>
-
-          <h1 className="mt-5 font-serif text-4xl font-bold leading-tight tracking-tight xl:text-5xl">
-            Turn chaotic WhatsApp photo approvals into a 5-minute workflow.
+        <div className="max-w-md">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#2A5C55]">
+            Client Proofing &amp; Album Selection
+          </p>
+          <h1 className="mt-3 text-3xl font-bold leading-snug tracking-tight text-[#1E2022]">
+            Organized photo selection for photography studios.
           </h1>
-
-          <p className="mt-4 text-base leading-7 text-zinc-400">
-            Upload event photos, set album selection limits, share a private
-            gallery link, and export exact filenames for your editing team.
+          <p className="mt-3 text-sm leading-6 text-[#687076]">
+            Replace WhatsApp screenshots and spreadsheets with structured
+            private galleries, selection limits, and clean filename exports.
           </p>
 
-          <div className="mt-10 space-y-5">
-            {highlights.map(({ icon: Icon, title, detail }) => (
-              <div key={title} className="flex items-start gap-4">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-emerald-400">
-                  <Icon size={18} />
-                </div>
-                <div>
-                  <h2 className="text-sm font-semibold text-white">{title}</h2>
-                  <p className="mt-1 text-sm leading-6 text-zinc-400">
-                    {detail}
-                  </p>
-                </div>
-              </div>
+          <ul className="mt-8 space-y-3.5">
+            {capabilities.map((item) => (
+              <li
+                key={item}
+                className="flex items-start gap-3 text-sm text-[#1E2022]"
+              >
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#2A5C55]/10 text-[#2A5C55]">
+                  <Check size={13} strokeWidth={2.5} />
+                </span>
+                <span>{item}</span>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
 
-        <div className="relative flex items-center gap-2 text-xs text-zinc-500">
-          <CheckCircle2 size={14} className="text-emerald-500" />
-          <span>Private storage · Expiring links · No client app required</span>
-        </div>
+        <p className="text-xs text-[#687076]">
+          StudioSelect · Built for wedding &amp; event studios
+        </p>
       </section>
 
-      {/* RIGHT AUTH FORM PANEL */}
+      {/* RIGHT AUTH FORM */}
       <section className="flex items-center justify-center p-6 sm:p-10">
-        <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-7 shadow-sm sm:p-9">
-          <div className="flex items-center gap-3 lg:hidden">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 text-white">
-              <Camera size={20} />
+        <div className="w-full max-w-sm rounded-xl border border-[#E6E4DF] bg-white p-7 sm:p-8">
+          <div className="mb-6 flex items-center gap-2.5 lg:hidden">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2A5C55] text-white">
+              <Camera size={17} />
             </div>
-            <div>
-              <p className="text-lg font-bold">StudioSelect</p>
-              <p className="text-xs text-zinc-500">Photography workspace</p>
-            </div>
+            <span className="text-base font-bold text-[#1E2022]">
+              StudioSelect
+            </span>
           </div>
 
-          <div className="mt-6 flex rounded-xl bg-zinc-100 p-1 lg:mt-0">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("login");
-                setMessage("");
-                setIsError(false);
-              }}
-              className={`flex-1 rounded-lg py-2 text-sm font-semibold transition ${
-                mode === "login"
-                  ? "bg-white text-zinc-900 shadow-sm"
-                  : "text-zinc-500 hover:text-zinc-800"
-              }`}
-            >
-              Sign in
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("signup");
-                setMessage("");
-                setIsError(false);
-              }}
-              className={`flex-1 rounded-lg py-2 text-sm font-semibold transition ${
-                mode === "signup"
-                  ? "bg-white text-zinc-900 shadow-sm"
-                  : "text-zinc-500 hover:text-zinc-800"
-              }`}
-            >
-              Create studio
-            </button>
-          </div>
-
-          <h2 className="mt-6 text-2xl font-bold tracking-tight">
-            {mode === "login" ? "Welcome back" : "Set up your studio"}
+          <h2 className="text-xl font-bold tracking-tight text-[#1E2022]">
+            {mode === "login" ? "Sign in to your studio" : "Create your studio"}
           </h2>
-
-          <p className="mt-1.5 text-sm text-zinc-500">
+          <p className="mt-1 text-sm text-[#687076]">
             {mode === "login"
-              ? "Sign in to manage your events and client album selections."
-              : "Create your workspace in seconds and launch your first gallery."}
+              ? "Enter your credentials to access your workspace."
+              : "Set up your studio account in under a minute."}
           </p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -208,7 +139,7 @@ export default function AuthPanel() {
               <div>
                 <label
                   htmlFor="studioName"
-                  className="mb-1.5 block text-sm font-medium text-zinc-700"
+                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#687076]"
                 >
                   Studio name
                 </label>
@@ -219,8 +150,8 @@ export default function AuthPanel() {
                   required
                   maxLength={120}
                   autoComplete="organization"
-                  placeholder="e.g. Shree Photography"
-                  className="w-full rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10"
+                  placeholder="Shree Photography"
+                  className="w-full rounded-lg border border-[#E6E4DF] px-3 py-2 text-sm text-[#1E2022] outline-none transition focus:border-[#2A5C55] focus:ring-2 focus:ring-[#2A5C55]/15"
                 />
               </div>
             )}
@@ -228,9 +159,9 @@ export default function AuthPanel() {
             <div>
               <label
                 htmlFor="email"
-                className="mb-1.5 block text-sm font-medium text-zinc-700"
+                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#687076]"
               >
-                Email address
+                Email
               </label>
               <input
                 id="email"
@@ -241,14 +172,14 @@ export default function AuthPanel() {
                 maxLength={254}
                 autoComplete="email"
                 placeholder="you@studio.com"
-                className="w-full rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10"
+                className="w-full rounded-lg border border-[#E6E4DF] px-3 py-2 text-sm text-[#1E2022] outline-none transition focus:border-[#2A5C55] focus:ring-2 focus:ring-[#2A5C55]/15"
               />
             </div>
 
             <div>
               <label
                 htmlFor="password"
-                className="mb-1.5 block text-sm font-medium text-zinc-700"
+                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#687076]"
               >
                 Password
               </label>
@@ -263,8 +194,8 @@ export default function AuthPanel() {
                 autoComplete={
                   mode === "login" ? "current-password" : "new-password"
                 }
-                placeholder="At least 8 characters"
-                className="w-full rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10"
+                placeholder="Minimum 8 characters"
+                className="w-full rounded-lg border border-[#E6E4DF] px-3 py-2 text-sm text-[#1E2022] outline-none transition focus:border-[#2A5C55] focus:ring-2 focus:ring-[#2A5C55]/15"
               />
             </div>
 
@@ -272,10 +203,10 @@ export default function AuthPanel() {
               <p
                 role={isError ? "alert" : "status"}
                 aria-live="polite"
-                className={`rounded-xl px-3.5 py-2.5 text-sm ${
+                className={`rounded-lg px-3 py-2 text-sm ${
                   isError
                     ? "border border-red-200 bg-red-50 text-red-700"
-                    : "border border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border border-[#3D8B7D]/30 bg-[#3D8B7D]/10 text-[#2A5C55]"
                 }`}
               >
                 {message}
@@ -285,15 +216,30 @@ export default function AuthPanel() {
             <button
               type="submit"
               disabled={busy}
-              className="w-full rounded-xl bg-zinc-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50"
+              className="w-full rounded-lg bg-[#2A5C55] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#224A44] disabled:opacity-50"
             >
               {busy
                 ? "Please wait..."
                 : mode === "login"
-                  ? "Sign in to workspace"
-                  : "Create studio account"}
+                  ? "Sign in"
+                  : "Create account"}
             </button>
           </form>
+
+          <p className="mt-5 text-center text-sm text-[#687076]">
+            {mode === "login" ? "New to StudioSelect? " : "Already registered? "}
+            <button
+              type="button"
+              onClick={() => {
+                setMode(mode === "login" ? "signup" : "login");
+                setMessage("");
+                setIsError(false);
+              }}
+              className="font-semibold text-[#2A5C55] hover:underline"
+            >
+              {mode === "login" ? "Create an account" : "Sign in"}
+            </button>
+          </p>
         </div>
       </section>
     </main>

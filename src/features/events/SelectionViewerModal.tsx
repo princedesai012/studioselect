@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import {
+  ArrowUpRight,
   CheckCircle2,
   Copy,
   Download,
+  FolderDown,
   Image as ImageIcon,
+  MessageCircle,
   RotateCcw,
+  Share2,
   X,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
@@ -14,6 +18,8 @@ import {
   downloadCsvFile,
 } from "../../lib/exportSelections";
 import { getThumbnailStoragePath } from "../../lib/imageThumbnails";
+import { downloadZipFile } from "../../lib/zipBuilder";
+import type { ZipEntry } from "../../lib/zipBuilder";
 
 export type SelectionViewerEvent = {
   id: string;
@@ -27,6 +33,7 @@ export type SelectionViewerEvent = {
 type SelectedPhotoItem = {
   id: string;
   fileName: string;
+  storagePath: string;
   sizeBytes: number;
   selectedAt: string;
   signedUrl: string | null;
@@ -48,6 +55,17 @@ export default function SelectionViewerModal({
   const [items, setItems] = useState<SelectedPhotoItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [reopening, setReopening] = useState(false);
+  const [downloadingZip, setDownloadingZip] = useState(false);
+  const [zipProgress, setZipProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const [generatingGuestLink, setGeneratingGuestLink] = useState(false);
+  const [guestExpiryDays, setGuestExpiryDays] = useState("30");
+  const [guestShare, setGuestShare] = useState<{
+    url: string;
+    pin: string;
+  } | null>(null);
   const [message, setMessage] = useState("");
   const [messageError, setMessageError] = useState(false);
 
@@ -144,6 +162,7 @@ export default function SelectionViewerModal({
         merged.push({
           id: photo.id as string,
           fileName: photo.file_name as string,
+          storagePath: photo.storage_path as string,
           sizeBytes: Number(photo.size_bytes ?? 0),
           selectedAt: sel.selected_at as string,
           signedUrl: signedUrlByPath.get(photo.storage_path as string) ?? null,
@@ -188,6 +207,153 @@ export default function SelectionViewerModal({
         setMessageError(true);
       }
     );
+  }
+
+  async function handleDownloadZip() {
+    if (items.length === 0 || downloadingZip) return;
+
+    setDownloadingZip(true);
+    setZipProgress({ done: 0, total: items.length });
+    setMessage("");
+    setMessageError(false);
+
+    try {
+      const storagePaths = items.map((item) => item.storagePath);
+      const { data: signedFiles, error: signedError } = await supabase.storage
+        .from("event-photos")
+        .createSignedUrls(storagePaths, 60 * 60);
+
+      if (signedError || !signedFiles) {
+        throw new Error(
+          signedError?.message || "Could not create download links."
+        );
+      }
+
+      const urlByPath = new Map<string, string>();
+      for (const file of signedFiles) {
+        if (file.path && file.signedUrl) {
+          urlByPath.set(file.path, file.signedUrl);
+        }
+      }
+
+      const entries: ZipEntry[] = [];
+      let completed = 0;
+      let nextIndex = 0;
+      const failedNames: string[] = [];
+
+      async function fetchWorker(): Promise<void> {
+        while (nextIndex < items.length) {
+          const idx = nextIndex;
+          nextIndex += 1;
+          const item = items[idx];
+          const url = urlByPath.get(item.storagePath);
+
+          if (!url) {
+            failedNames.push(item.fileName);
+            completed += 1;
+            setZipProgress({ done: completed, total: items.length });
+            continue;
+          }
+
+          try {
+            const response = await fetch(url);
+            if (!response.ok) {
+              throw new Error(`HTTP ${response.status}`);
+            }
+            const buffer = await response.arrayBuffer();
+            entries.push({
+              name: item.fileName,
+              data: new Uint8Array(buffer),
+            });
+          } catch {
+            failedNames.push(item.fileName);
+          } finally {
+            completed += 1;
+            setZipProgress({ done: completed, total: items.length });
+          }
+        }
+      }
+
+      const workers = Math.min(4, items.length);
+      await Promise.all(Array.from({ length: workers }, () => fetchWorker()));
+
+      if (entries.length === 0) {
+        throw new Error("Could not download any selected photos.");
+      }
+
+      const zipFilename = buildExportFilename(event.client, event.title).replace(
+        /-selections\.csv$/,
+        "-selected-photos.zip"
+      );
+      downloadZipFile(zipFilename, entries);
+
+      if (failedNames.length > 0) {
+        setMessage(
+          `Downloaded ${entries.length} photo(s) in ZIP. Failed: ${failedNames.join(", ")}`
+        );
+        setMessageError(true);
+      } else {
+        setMessage(
+          `Downloaded ${entries.length} selected photo(s) as ${zipFilename}.`
+        );
+        setMessageError(false);
+      }
+    } catch (err) {
+      setMessage(
+        err instanceof Error ? err.message : "Could not create ZIP archive."
+      );
+      setMessageError(true);
+    } finally {
+      setDownloadingZip(false);
+      setZipProgress(null);
+    }
+  }
+
+  async function handleGenerateGuestLink() {
+    if (items.length === 0 || generatingGuestLink) return;
+
+    setGeneratingGuestLink(true);
+    setMessage("");
+    setMessageError(false);
+
+    const parsedDays = Number(guestExpiryDays);
+    const expiresInDays =
+      Number.isInteger(parsedDays) && parsedDays > 0 ? parsedDays : null;
+
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        "generate-guest-link",
+        {
+          body: {
+            event_id: event.id,
+            ...(expiresInDays ? { expires_in_days: expiresInDays } : {}),
+          },
+        }
+      );
+
+      if (error) throw error;
+      if (!data?.success || !data?.token || !data?.pin) {
+        throw new Error(
+          data?.error || "Could not generate guest delivery link."
+        );
+      }
+
+      const url = `${window.location.origin}/guest/${data.token}`;
+      setGuestShare({ url, pin: String(data.pin) });
+      setMessage(
+        `Guest link & 6-digit code (${data.pin}) generated for ${items.length} selected photo(s).`
+      );
+      setMessageError(false);
+    } catch (err) {
+      setMessage(
+        err instanceof Error
+          ? err.message
+          : "Unable to generate guest link. Make sure guest-gallery Edge Functions are deployed."
+      );
+      setMessageError(true);
+    } finally {
+      setGeneratingGuestLink(false);
+    }
   }
 
   async function handleReopenSelection() {
@@ -238,18 +404,18 @@ export default function SelectionViewerModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="selection-viewer-title"
-        className="my-auto max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+        className="animate-modal-in my-auto max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-[#E6E4DF] bg-white p-6 text-[#1E2022] shadow-xl"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="selection-viewer-title" className="text-xl font-bold">
+            <h2 id="selection-viewer-title" className="text-xl font-bold text-[#1E2022]">
               Client photo selections
             </h2>
-            <p className="mt-1 text-sm text-zinc-500">
+            <p className="mt-1 text-sm text-[#687076]">
               {event.client} · {event.title} · {items.length} of {event.limit} selected
             </p>
             {event.selectionSubmittedAt && (
-              <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+              <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-[#3D8B7D]">
                 <CheckCircle2 size={14} />
                 Submitted on{" "}
                 {new Date(event.selectionSubmittedAt).toLocaleString()}
@@ -262,7 +428,7 @@ export default function SelectionViewerModal({
             aria-label="Close selection viewer"
             disabled={reopening}
             onClick={onClose}
-            className="rounded-lg p-2 hover:bg-zinc-100 disabled:opacity-50"
+            className="rounded-lg p-2 text-[#687076] hover:bg-[#FAF9F6] disabled:opacity-50"
           >
             <X size={19} />
           </button>
@@ -273,7 +439,7 @@ export default function SelectionViewerModal({
             type="button"
             disabled={loading || items.length === 0}
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#2A5C55] px-4 py-2 text-sm font-semibold text-white hover:bg-[#224A44] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download size={16} />
             Export CSV
@@ -281,20 +447,58 @@ export default function SelectionViewerModal({
 
           <button
             type="button"
-            disabled={loading || items.length === 0}
+            disabled={loading || items.length === 0 || downloadingZip}
+            onClick={() => void handleDownloadZip()}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#2A5C55] bg-white px-4 py-2 text-sm font-semibold text-[#2A5C55] hover:bg-[#2A5C55]/8 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <FolderDown size={16} />
+            {downloadingZip && zipProgress
+              ? `Preparing ZIP (${zipProgress.done}/${zipProgress.total})...`
+              : "Download ZIP"}
+          </button>
+
+          <button
+            type="button"
+            disabled={loading || items.length === 0 || downloadingZip}
             onClick={handleCopyFilenames}
-            className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-semibold hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-[#E6E4DF] bg-white px-4 py-2 text-sm font-semibold text-[#1E2022] hover:bg-[#FAF9F6] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Copy size={16} />
             Copy filenames
           </button>
+
+          <button
+            type="button"
+            disabled={loading || items.length === 0 || generatingGuestLink}
+            onClick={() => void handleGenerateGuestLink()}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#2A5C55]/35 bg-[#2A5C55]/8 px-4 py-2 text-sm font-semibold text-[#2A5C55] hover:bg-[#2A5C55]/15 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Share2 size={16} />
+            {generatingGuestLink
+              ? "Generating..."
+              : guestShare
+                ? "Regenerate Guest Link"
+                : "Guest Link + 6-Digit Code"}
+          </button>
+
+          <select
+            aria-label="Guest link expiry"
+            value={guestExpiryDays}
+            onChange={(e) => setGuestExpiryDays(e.target.value)}
+            className="rounded-lg border border-[#E6E4DF] bg-white px-2.5 py-2 text-xs font-semibold text-[#687076] outline-none focus:border-[#2A5C55]"
+          >
+            <option value="14">Guest link: 14d</option>
+            <option value="30">Guest link: 30d</option>
+            <option value="90">Guest link: 90d</option>
+            <option value="">Guest link: No expiry</option>
+          </select>
 
           {isSubmitted && (
             <button
               type="button"
               disabled={reopening}
               onClick={() => void handleReopenSelection()}
-              className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-lg border border-[#C87D28]/40 bg-[#C87D28]/10 px-4 py-2 text-sm font-semibold text-[#9A5E1A] hover:bg-[#C87D28]/20 disabled:opacity-50"
             >
               <RotateCcw size={16} />
               {reopening ? "Reopening..." : "Reopen selection"}
@@ -302,13 +506,89 @@ export default function SelectionViewerModal({
           )}
         </div>
 
+        {guestShare && (
+          <div className="mt-4 rounded-xl border border-[#3D8B7D]/35 bg-[#3D8B7D]/8 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-[#2A5C55]">
+                  Guest Delivery Link ({items.length} selected photos)
+                </p>
+                <p className="mt-0.5 text-xs text-[#687076]">
+                  Share this link and 6-digit code with your client so guests can view and download their photos.
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#2A5C55]/25 bg-white px-3 py-1.5 text-center">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#687076]">
+                  6-Digit Code
+                </p>
+                <p className="font-mono text-lg font-bold tracking-[0.2em] text-[#2A5C55]">
+                  {guestShare.pin}
+                </p>
+              </div>
+            </div>
+
+            <input
+              readOnly
+              aria-label="Guest delivery gallery link"
+              value={guestShare.url}
+              onFocus={(e) => e.currentTarget.select()}
+              className="mt-3 w-full rounded-lg border border-[#E6E4DF] bg-white px-3 py-2 text-xs text-[#1E2022]"
+            />
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const text = `Here are the selected ${event.title} photos for ${event.client}.\nLink: ${guestShare.url}\nAccess Code: ${guestShare.pin}`;
+                  void navigator.clipboard.writeText(text).then(
+                    () => {
+                      setMessage("Copied guest link and 6-digit code!");
+                      setMessageError(false);
+                    },
+                    () => {
+                      setMessage("Could not copy automatically.");
+                      setMessageError(true);
+                    }
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2A5C55] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#224A44]"
+              >
+                <Copy size={13} />
+                Copy Link + Code
+              </button>
+
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `Here are the selected ${event.title} photos for ${event.client}!\nGallery Link: ${guestShare.url}\n6-Digit Access Code: ${guestShare.pin}`
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1ebe5d]"
+              >
+                <MessageCircle size={13} />
+                Send on WhatsApp
+              </a>
+
+              <a
+                href={guestShare.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E4DF] bg-white px-3 py-1.5 text-xs font-semibold text-[#1E2022] hover:bg-[#FAF9F6]"
+              >
+                <ArrowUpRight size={13} />
+                Open
+              </a>
+            </div>
+          </div>
+        )}
+
         {message && (
           <p
             role={messageError ? "alert" : "status"}
             className={`mt-4 rounded-lg px-3 py-2 text-sm ${
               messageError
                 ? "bg-red-50 text-red-700"
-                : "bg-green-50 text-green-700"
+                : "bg-emerald-50 text-emerald-700"
             }`}
           >
             {message}
@@ -316,8 +596,13 @@ export default function SelectionViewerModal({
         )}
 
         {loading ? (
-          <div className="p-10 text-center text-sm text-zinc-500">
-            Loading selected photos...
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div
+                key={i}
+                className="aspect-square animate-pulse rounded-xl bg-slate-200/70"
+              />
+            ))}
           </div>
         ) : items.length === 0 ? (
           <div className="mt-5 rounded-xl border border-zinc-100 p-10 text-center">
@@ -369,7 +654,7 @@ export default function SelectionViewerModal({
             type="button"
             disabled={reopening}
             onClick={onClose}
-            className="rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+            className="rounded-lg bg-[#2A5C55] px-4 py-2 text-sm font-semibold text-white hover:bg-[#224A44] disabled:opacity-50"
           >
             Close
           </button>

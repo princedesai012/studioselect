@@ -2,13 +2,12 @@
 
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-serif: "Cormorant Garamond", ui-serif, Georgia, Cambria, serif;
 }
 
 :root {
   font-family: var(--font-sans);
-  color: #181715;
-  background-color: #faf8f5;
+  color: #1e2022;
+  background-color: #faf9f6;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -23,8 +22,8 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background-color: #faf8f5;
-  color: #181715;
+  background-color: #faf9f6;
+  color: #1e2022;
 }
 
 button,
@@ -40,14 +39,14 @@ button {
 @keyframes modalFadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.99);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 .animate-modal-in {
-  animation: modalFadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: modalFadeIn 150ms ease-out forwards;
 }
