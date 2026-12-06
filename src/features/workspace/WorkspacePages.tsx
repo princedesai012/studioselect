@@ -615,7 +615,7 @@ export function GuestGalleriesPage({
                       ? "Generating..."
                       : generated
                         ? "Regenerate Link + Code"
-                        : "Create Guest Link + 6-Digit Code"}
+                        : "Share Guest Link"}
                   </button>
 
                   <button
