@@ -25,6 +25,7 @@ async function getFaceApi(): Promise<FaceApiModule> {
       const faceapi = await import("@vladmandic/face-api");
       await Promise.all([
         faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_CDN_URL),
+        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_CDN_URL),
         faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_CDN_URL),
         faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_CDN_URL),
       ]);
@@ -41,23 +42,57 @@ export function formatPgVector(descriptor: number[]): string {
   return `[${descriptor.map((n) => (Number.isFinite(n) ? n.toFixed(6) : "0")).join(",")}]`;
 }
 
+function loadImageElement(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Could not decode image."));
+    img.src = src;
+  });
+}
+
 /**
  * Decodes an image Blob/File via createImageBitmap (respecting mobile EXIF orientation)
- * and draws it onto a bounded canvas so face detection works reliably on phone selfies
- * and high-res DSLR wedding photos.
+ * with HTMLImageElement fallback, and draws it onto a bounded canvas.
  */
 async function blobToDetectionCanvas(
   blob: Blob,
   maxDimension = 1280
 ): Promise<HTMLCanvasElement> {
-  const bitmap = await createImageBitmap(blob);
+  let source: ImageBitmap | HTMLImageElement;
+  let naturalWidth: number;
+  let naturalHeight: number;
+  let objectUrl: string | null = null;
+
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(blob);
+      source = bitmap;
+      naturalWidth = bitmap.width;
+      naturalHeight = bitmap.height;
+    } catch {
+      objectUrl = URL.createObjectURL(blob);
+      const img = await loadImageElement(objectUrl);
+      source = img;
+      naturalWidth = img.naturalWidth || img.width;
+      naturalHeight = img.naturalHeight || img.height;
+    }
+  } else {
+    objectUrl = URL.createObjectURL(blob);
+    const img = await loadImageElement(objectUrl);
+    source = img;
+    naturalWidth = img.naturalWidth || img.width;
+    naturalHeight = img.naturalHeight || img.height;
+  }
+
   try {
     const scale = Math.min(
       1,
-      maxDimension / Math.max(bitmap.width, bitmap.height)
+      maxDimension / Math.max(naturalWidth, naturalHeight)
     );
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const width = Math.max(1, Math.round(naturalWidth * scale));
+    const height = Math.max(1, Math.round(naturalHeight * scale));
 
     const canvas = document.createElement("canvas");
     canvas.width = width;
@@ -66,10 +101,15 @@ async function blobToDetectionCanvas(
     if (!ctx) {
       throw new Error("Could not create canvas context for face detection.");
     }
-    ctx.drawImage(bitmap, 0, 0, width, height);
+    ctx.drawImage(source, 0, 0, width, height);
     return canvas;
   } finally {
-    bitmap.close();
+    if ("close" in source && typeof source.close === "function") {
+      source.close();
+    }
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+    }
   }
 }
 
@@ -79,18 +119,33 @@ export async function detectFacesFromUrl(
   const faceapi = await getFaceApi();
   const response = await fetch(imageUrl);
   if (!response.ok) {
-    throw new Error(`Could not fetch photo for scanning (HTTP ${response.status}).`);
+    throw new Error(
+      `Could not fetch photo for scanning (HTTP ${response.status}).`
+    );
   }
   const blob = await response.blob();
   const canvas = await blobToDetectionCanvas(blob, 1280);
 
-  const detections = await faceapi
+  let detections = await faceapi
     .detectAllFaces(
       canvas,
-      new faceapi.SsdMobilenetv1Options({ minConfidence: 0.3 })
+      new faceapi.SsdMobilenetv1Options({ minConfidence: 0.25 })
     )
     .withFaceLandmarks()
     .withFaceDescriptors();
+
+  if (detections.length === 0) {
+    detections = await faceapi
+      .detectAllFaces(
+        canvas,
+        new faceapi.TinyFaceDetectorOptions({
+          inputSize: 416,
+          scoreThreshold: 0.2,
+        })
+      )
+      .withFaceLandmarks()
+      .withFaceDescriptors();
+  }
 
   return detections.map((det) => ({
     descriptor: Array.from(det.descriptor),
@@ -107,19 +162,48 @@ export async function extractPrimaryFaceFromFile(
   file: File
 ): Promise<number[] | null> {
   const faceapi = await getFaceApi();
-  const canvas = await blobToDetectionCanvas(file, 1024);
+  // 640px max handles close-up mobile selfies much better and faster on mobile CPUs.
+  const canvas = await blobToDetectionCanvas(file, 640);
 
-  const detections = await faceapi
+  // 1. Try SSD MobileNet
+  let detections = await faceapi
     .detectAllFaces(
       canvas,
-      new faceapi.SsdMobilenetv1Options({ minConfidence: 0.3 })
+      new faceapi.SsdMobilenetv1Options({ minConfidence: 0.2 })
     )
     .withFaceLandmarks()
     .withFaceDescriptors();
 
+  // 2. Fallback to TinyFaceDetector (better for close-up selfies)
+  if (detections.length === 0) {
+    detections = await faceapi
+      .detectAllFaces(
+        canvas,
+        new faceapi.TinyFaceDetectorOptions({
+          inputSize: 416,
+          scoreThreshold: 0.2,
+        })
+      )
+      .withFaceLandmarks()
+      .withFaceDescriptors();
+  }
+
+  // 3. Final fallback with smaller inputSize for ultra-close-up selfies
+  if (detections.length === 0) {
+    detections = await faceapi
+      .detectAllFaces(
+        canvas,
+        new faceapi.TinyFaceDetectorOptions({
+          inputSize: 224,
+          scoreThreshold: 0.15,
+        })
+      )
+      .withFaceLandmarks()
+      .withFaceDescriptors();
+  }
+
   if (detections.length === 0) return null;
 
-  // Pick the largest face in the selfie
   const primary = detections.reduce((best, current) => {
     const bestArea = best.detection.box.width * best.detection.box.height;
     const currArea = current.detection.box.width * current.detection.box.height;
