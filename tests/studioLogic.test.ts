@@ -5,6 +5,7 @@ import {
   buildSelectionsCsv,
 } from "../src/lib/exportSelections.ts";
 import { getThumbnailStoragePath } from "../src/lib/imageThumbnails.ts";
+import { formatPgVector } from "../src/lib/faceRecognition.ts";
 import {
   buildZipBytes,
   deduplicateZipFilenames,
@@ -114,5 +115,12 @@ describe("zipBuilder", () => {
     assert.equal(view.getUint32(zip.length - 22, true), 0x06054b50);
     // Total entries = 1
     assert.equal(view.getUint16(zip.length - 12, true), 1);
+  });
+});
+
+describe("faceRecognition", () => {
+  it("formats 128-d face embeddings into pgvector syntax", () => {
+    const vec = formatPgVector([0.12345678, -0.5, Number.NaN]);
+    assert.equal(vec, "[0.123457,-0.500000,0]");
   });
 });

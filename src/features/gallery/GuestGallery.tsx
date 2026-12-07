@@ -8,10 +8,12 @@ import {
   Lock,
   Maximize2,
   RefreshCw,
+  ScanFace,
   X,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { buildExportFilename } from "../../lib/exportSelections";
+import { extractPrimaryFaceFromFile } from "../../lib/faceRecognition";
 import { downloadZipFile } from "../../lib/zipBuilder";
 import type { ZipEntry } from "../../lib/zipBuilder";
 
@@ -53,6 +55,9 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
     done: number;
     total: number;
   } | null>(null);
+  const [searchingFace, setSearchingFace] = useState(false);
+  const [matchedPhotoIds, setMatchedPhotoIds] = useState<string[] | null>(null);
+  const [showMatchedOnly, setShowMatchedOnly] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -138,6 +143,10 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
   }, [fetchGuestGallery]);
 
   const photos = gallery?.photos ?? [];
+  const displayedPhotos =
+    showMatchedOnly && matchedPhotoIds !== null
+      ? photos.filter((photo) => matchedPhotoIds.includes(photo.id))
+      : photos;
 
   useEffect(() => {
     if (lightboxIndex === null) return;
@@ -149,14 +158,14 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
         setLightboxIndex((idx) => (idx !== null && idx > 0 ? idx - 1 : idx));
       } else if (e.key === "ArrowRight") {
         setLightboxIndex((idx) =>
-          idx !== null && idx < photos.length - 1 ? idx + 1 : idx
+          idx !== null && idx < displayedPhotos.length - 1 ? idx + 1 : idx
         );
       }
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [lightboxIndex, photos.length]);
+  }, [lightboxIndex, displayedPhotos.length]);
 
   async function handleDownloadSingle(photo: GuestPhoto) {
     if (!photo.download_url || downloadingPhotoId) return;
@@ -181,16 +190,71 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
     }
   }
 
+  async function handleSelfieSearch(file: File | null) {
+    if (!file || searchingFace) return;
+    setSearchingFace(true);
+    setError("");
+    setMessage("Analyzing your selfie to find matching photos...");
+
+    try {
+      const embedding = await extractPrimaryFaceFromFile(file);
+      if (!embedding) {
+        setError(
+          "No clear face detected in that photo. Please try a well-lit front-facing selfie."
+        );
+        setMessage("");
+        return;
+      }
+
+      const { data, error: fnError } = await supabase.functions.invoke(
+        "guest-face-search",
+        {
+          body: {
+            token,
+            ...(unlockedPin ? { pin: unlockedPin } : {}),
+            embedding,
+          },
+        }
+      );
+
+      if (fnError) throw fnError;
+      if (!data?.success || !Array.isArray(data.photo_ids)) {
+        throw new Error(data?.error || "Could not search faces.");
+      }
+
+      const ids = data.photo_ids as string[];
+      const indexedFaces = Number(data.indexed_faces ?? -1);
+      setMatchedPhotoIds(ids);
+      setShowMatchedOnly(true);
+      setVisibleCount(48);
+      setLightboxIndex(null);
+      setMessage(
+        ids.length > 0
+          ? `Found ${ids.length} photo(s) matching your face!`
+          : indexedFaces === 0
+            ? "No faces have been scanned for this event yet. Ask the studio to click Scan Faces."
+            : "No matching photos found for this selfie. Try another clear front-facing photo."
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Face search failed. Please try again."
+      );
+      setMessage("");
+    } finally {
+      setSearchingFace(false);
+    }
+  }
+
   async function handleDownloadAllZip() {
-    if (!gallery || gallery.photos.length === 0 || downloadingZip) return;
+    if (!gallery || displayedPhotos.length === 0 || downloadingZip) return;
 
     setDownloadingZip(true);
-    setZipProgress({ done: 0, total: gallery.photos.length });
+    setZipProgress({ done: 0, total: displayedPhotos.length });
     setError("");
     setMessage("");
 
     try {
-      const allPhotos = gallery.photos;
+      const allPhotos = displayedPhotos;
       const entries: ZipEntry[] = [];
       let completed = 0;
       let nextIndex = 0;
@@ -334,9 +398,9 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
 
   if (!gallery) return null;
 
-  const visiblePhotos = photos.slice(0, visibleCount);
+  const visiblePhotos = displayedPhotos.slice(0, visibleCount);
   const lightboxPhoto =
-    lightboxIndex !== null ? photos[lightboxIndex] ?? null : null;
+    lightboxIndex !== null ? displayedPhotos[lightboxIndex] ?? null : null;
 
   return (
     <main className="min-h-screen bg-[#FAF9F6] px-4 py-8 text-[#1E2022] sm:px-6 sm:py-10">
@@ -382,25 +446,80 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
               </button>
 
               {photos.length > 0 && (
-                <button
-                  type="button"
-                  disabled={downloadingZip}
-                  onClick={() => void handleDownloadAllZip()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2A5C55] px-4 py-2 text-xs font-semibold text-white hover:bg-[#224A44] disabled:opacity-60"
-                >
-                  <FolderDown size={15} />
-                  {downloadingZip && zipProgress
-                    ? `Preparing ZIP (${zipProgress.done}/${zipProgress.total})...`
-                    : `Download All (${photos.length})`}
-                </button>
+                <>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#2A5C55]/35 bg-[#2A5C55]/8 px-3.5 py-2 text-xs font-semibold text-[#2A5C55] hover:bg-[#2A5C55]/15">
+                    <ScanFace size={15} />
+                    {searchingFace ? "Searching..." : "Find My Photos"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="user"
+                      disabled={searchingFace}
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] ?? null;
+                        void handleSelfieSearch(file);
+                        e.currentTarget.value = "";
+                      }}
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={downloadingZip || displayedPhotos.length === 0}
+                    onClick={() => void handleDownloadAllZip()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#2A5C55] px-4 py-2 text-xs font-semibold text-white hover:bg-[#224A44] disabled:opacity-60"
+                  >
+                    <FolderDown size={15} />
+                    {downloadingZip && zipProgress
+                      ? `Preparing ZIP (${zipProgress.done}/${zipProgress.total})...`
+                      : `Download All (${displayedPhotos.length})`}
+                  </button>
+                </>
               )}
             </div>
           </div>
 
           <p className="mt-4 text-sm text-[#687076]">
-            Browse and download photos from this event. Tap any image to view
-            full screen.
+            Browse and download photos from this event, or tap{" "}
+            <span className="font-semibold text-[#1E2022]">Find My Photos</span>{" "}
+            with a selfie to filter photos of yourself.
           </p>
+
+          {matchedPhotoIds !== null && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMatchedOnly(false);
+                  setVisibleCount(48);
+                  setLightboxIndex(null);
+                }}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                  !showMatchedOnly
+                    ? "bg-[#2A5C55] text-white"
+                    : "border border-[#E6E4DF] bg-white text-[#687076] hover:bg-[#FAF9F6]"
+                }`}
+              >
+                All photos ({photos.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMatchedOnly(true);
+                  setVisibleCount(48);
+                  setLightboxIndex(null);
+                }}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                  showMatchedOnly
+                    ? "bg-[#3D8B7D] text-white"
+                    : "border border-[#E6E4DF] bg-white text-[#687076] hover:bg-[#FAF9F6]"
+                }`}
+              >
+                My Matched Photos ({matchedPhotoIds.length})
+              </button>
+            </div>
+          )}
         </header>
 
         {error && (
@@ -420,9 +539,11 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
           </div>
         )}
 
-        {photos.length === 0 ? (
+        {displayedPhotos.length === 0 ? (
           <div className="rounded-xl border border-[#E6E4DF] bg-white p-10 text-center text-sm text-[#687076]">
-            No photos are available in this gallery yet.
+            {showMatchedOnly
+              ? "No photos matched your selfie yet."
+              : "No photos are available in this gallery yet."}
           </div>
         ) : (
           <>
@@ -478,14 +599,15 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
               ))}
             </div>
 
-            {photos.length > visibleCount && (
+            {displayedPhotos.length > visibleCount && (
               <div className="mt-6 flex justify-center">
                 <button
                   type="button"
                   onClick={() => setVisibleCount((count) => count + 48)}
                   className="rounded-lg border border-[#E6E4DF] bg-white px-5 py-2.5 text-sm font-semibold text-[#1E2022] hover:bg-[#FAF9F6]"
                 >
-                  Load more photos ({photos.length - visibleCount} remaining)
+                  Load more photos ({displayedPhotos.length - visibleCount}{" "}
+                  remaining)
                 </button>
               </div>
             )}
@@ -511,7 +633,7 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
                 {lightboxPhoto.file_name}
               </p>
               <p className="text-xs tabular-nums text-white/60">
-                {lightboxIndex + 1} of {photos.length}
+                {lightboxIndex + 1} of {displayedPhotos.length}
                 <span className="hidden sm:inline">
                   {" "}
                   · ← → to navigate · Esc to close
@@ -567,10 +689,10 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
             <button
               type="button"
               aria-label="Next photo"
-              disabled={lightboxIndex >= photos.length - 1}
+              disabled={lightboxIndex >= displayedPhotos.length - 1}
               onClick={() =>
                 setLightboxIndex((idx) =>
-                  idx !== null && idx < photos.length - 1 ? idx + 1 : idx
+                  idx !== null && idx < displayedPhotos.length - 1 ? idx + 1 : idx
                 )
               }
               className="absolute right-3 z-10 rounded-full bg-black/60 p-2.5 text-white hover:bg-black/80 disabled:opacity-25"

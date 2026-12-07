@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { Image as ImageIcon, Upload, X } from "lucide-react";
+import { Image as ImageIcon, ScanFace, Upload, X } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import {
   createImageThumbnail,
   getThumbnailStoragePath,
 } from "../../lib/imageThumbnails";
+import {
+  detectFacesFromUrl,
+  formatPgVector,
+} from "../../lib/faceRecognition";
 import type { EventPhoto, StudioEvent } from "../../types/studio";
 
 type PhotoManagerModalProps = {
@@ -26,6 +30,14 @@ export default function PhotoManagerModal({
   } | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
+  const [indexedPhotoIds, setIndexedPhotoIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [scanningFaces, setScanningFaces] = useState(false);
+  const [scanProgress, setScanProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
   const [message, setMessage] = useState("");
   const [messageError, setMessageError] = useState(false);
 
@@ -111,6 +123,17 @@ export default function PhotoManagerModal({
     const initialBatch = await signPhotoBatch(rows.slice(0, 48));
     setPhotos([...initialBatch, ...rows.slice(48)]);
     setLoading(false);
+
+    const { data: faceRows } = await supabase
+      .from("photo_faces")
+      .select("photo_id")
+      .eq("event_id", event.id);
+
+    if (faceRows) {
+      setIndexedPhotoIds(
+        new Set(faceRows.map((row) => row.photo_id as string))
+      );
+    }
   }, [event.id, signPhotoBatch]);
 
   const loadPhotos = useCallback(async () => {
@@ -316,6 +339,88 @@ export default function PhotoManagerModal({
     setMessageError(false);
   }
 
+  async function handleScanFaces() {
+    if (scanningFaces || uploading || photos.length === 0) return;
+
+    const unindexed = photos.filter((photo) => !indexedPhotoIds.has(photo.id));
+    if (unindexed.length === 0) {
+      setMessage("All uploaded photos are already scanned for faces.");
+      setMessageError(false);
+      return;
+    }
+
+    setScanningFaces(true);
+    setScanProgress({ done: 0, total: unindexed.length });
+    setMessage("Loading face recognition models...");
+    setMessageError(false);
+
+    try {
+      const originalPaths = unindexed.map((p) => p.storage_path);
+      const { data: signedOriginals, error: signErr } = await supabase.storage
+        .from("event-photos")
+        .createSignedUrls(originalPaths, 60 * 60);
+
+      if (signErr) {
+        throw new Error(signErr.message);
+      }
+
+      const urlByPath = new Map<string, string>();
+      for (const item of signedOriginals ?? []) {
+        if (item.path && item.signedUrl) {
+          urlByPath.set(item.path, item.signedUrl);
+        }
+      }
+
+      let totalFacesFound = 0;
+
+      for (let i = 0; i < unindexed.length; i += 1) {
+        const photo = unindexed[i];
+        const scanUrl = urlByPath.get(photo.storage_path);
+        if (!scanUrl) {
+          setScanProgress({ done: i + 1, total: unindexed.length });
+          continue;
+        }
+
+        const faces = await detectFacesFromUrl(scanUrl);
+        if (faces.length > 0) {
+          const { error: insertError } = await supabase
+            .from("photo_faces")
+            .insert(
+              faces.map((face) => ({
+                event_id: event.id,
+                photo_id: photo.id,
+                embedding: formatPgVector(face.descriptor),
+                box: face.box,
+              }))
+            );
+
+          if (insertError) {
+            throw new Error(insertError.message);
+          }
+          totalFacesFound += faces.length;
+        }
+
+        setIndexedPhotoIds((prev) => new Set(prev).add(photo.id));
+        setScanProgress({ done: i + 1, total: unindexed.length });
+      }
+
+      setMessage(
+        `Scanned ${unindexed.length} photo(s) and indexed ${totalFacesFound} face(s).`
+      );
+      setMessageError(false);
+    } catch (err) {
+      setMessage(
+        err instanceof Error
+          ? err.message
+          : "Face scan failed. Make sure migration 20261207000001_face_recognition.sql is run."
+      );
+      setMessageError(true);
+    } finally {
+      setScanningFaces(false);
+      setScanProgress(null);
+    }
+  }
+
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/50 p-4">
       <section
@@ -422,11 +527,29 @@ export default function PhotoManagerModal({
           </p>
         )}
 
-        <div className="mt-6 flex items-center justify-between">
-          <h3 className="font-semibold">Uploaded photos</h3>
-          <span className="text-xs tabular-nums text-[#687076]">
-            {photos.length} photo(s)
-          </span>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <h3 className="font-semibold">Uploaded photos</h3>
+            <span className="text-xs tabular-nums text-[#687076]">
+              {photos.length} photo(s)
+            </span>
+          </div>
+
+          {photos.length > 0 && (
+            <button
+              type="button"
+              disabled={scanningFaces || uploading}
+              onClick={() => void handleScanFaces()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A5C55]/35 bg-[#2A5C55]/8 px-3 py-1.5 text-xs font-semibold text-[#2A5C55] hover:bg-[#2A5C55]/15 disabled:opacity-50"
+            >
+              <ScanFace size={14} />
+              {scanningFaces && scanProgress
+                ? `Scanning ${scanProgress.done}/${scanProgress.total}...`
+                : photos.some((p) => !indexedPhotoIds.has(p.id))
+                  ? `Scan Faces (${photos.filter((p) => !indexedPhotoIds.has(p.id)).length})`
+                  : "All Faces Scanned"}
+            </button>
+          )}
         </div>
 
         {loading ? (
