@@ -9,9 +9,10 @@ lerna-debug.log*
 
 node_modules
 dist
+/brag-output
 dist-ssr
 *.local
-
+.agent
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
