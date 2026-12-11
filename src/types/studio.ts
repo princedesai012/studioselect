@@ -32,9 +32,20 @@ export type DatabaseEvent = {
   created_at: string;
 };
 
+export type EventFolder = {
+  id: string;
+  event_id: string;
+  name: string;
+  sort_order: number;
+  selection_limit: number | null;
+  created_at: string;
+};
+
 export type EventPhoto = {
   id: string;
   event_id: string;
+  folder_id: string | null;
+  is_guest_only?: boolean;
   storage_path: string;
   file_name: string;
   mime_type: string;
@@ -42,6 +53,14 @@ export type EventPhoto = {
   created_at: string;
   signedUrl: string | null;
 };
+
+export const CEREMONY_PRESETS = [
+  "Haldi",
+  "Mehendi",
+  "Sangeet",
+  "Wedding",
+  "Reception",
+] as const;
 
 export const statusStyles: Record<EventStatus, { pill: string; dot: string }> = {
   "In progress": {

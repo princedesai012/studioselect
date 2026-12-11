@@ -99,6 +99,49 @@ Deno.serve(async (req) => {
       );
     }
 
+    if (photoIds.length > 0) {
+      const [{ data: folderRows }, { data: chosenPhotos }] = await Promise.all([
+        admin
+          .from("event_folders")
+          .select("id, name, selection_limit")
+          .eq("event_id", event.id)
+          .not("selection_limit", "is", null),
+        admin
+          .from("event_photos")
+          .select("id, folder_id")
+          .eq("event_id", event.id)
+          .in("id", photoIds),
+      ]);
+
+      const limitedFolders = folderRows ?? [];
+      if (limitedFolders.length > 0) {
+        const countByFolder = new Map<string, number>();
+        for (const p of chosenPhotos ?? []) {
+          if (p.folder_id) {
+            countByFolder.set(
+              p.folder_id as string,
+              (countByFolder.get(p.folder_id as string) ?? 0) + 1
+            );
+          }
+        }
+        for (const folder of limitedFolders) {
+          const count = countByFolder.get(folder.id as string) ?? 0;
+          if (
+            typeof folder.selection_limit === "number" &&
+            count > folder.selection_limit
+          ) {
+            return Response.json(
+              {
+                success: false,
+                error: `${folder.name} allows a maximum of ${folder.selection_limit} selected photos.`,
+              },
+              { status: 400, headers: corsHeaders }
+            );
+          }
+        }
+      }
+    }
+
     if (action === "submit" && photoIds.length === 0) {
       return Response.json(
         { success: false, error: "Select at least one photo before submitting." },

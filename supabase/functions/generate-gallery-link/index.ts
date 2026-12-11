@@ -65,6 +65,7 @@ Deno.serve(async (req) => {
       body.expires_in_days > 0
         ? body.expires_in_days
         : null;
+    const regenerate = body?.regenerate === true;
 
     if (!eventId) {
       return Response.json(
@@ -76,7 +77,9 @@ Deno.serve(async (req) => {
     const admin = createClient(supabaseUrl, serviceKey);
     const { data: eventRow, error: eventError } = await admin
       .from("events")
-      .select("id, status, studio:studios!inner(owner_user_id)")
+      .select(
+        "id, status, gallery_token, gallery_token_hash, gallery_password_hash, gallery_expires_at, studio:studios!inner(owner_user_id)"
+      )
       .eq("id", eventId)
       .single();
 
@@ -91,16 +94,30 @@ Deno.serve(async (req) => {
       );
     }
 
-    const token = generateToken();
-    const tokenHash = await sha256Hex(token);
-    const passwordHash = password ? await sha256Hex(`${eventId}:${password}`) : null;
+    const existingToken =
+      typeof eventRow.gallery_token === "string" && eventRow.gallery_token
+        ? eventRow.gallery_token
+        : null;
+    const reused = Boolean(existingToken && !regenerate);
+    const token = reused ? existingToken! : generateToken();
+    const tokenHash = reused && eventRow.gallery_token_hash
+      ? eventRow.gallery_token_hash
+      : await sha256Hex(token);
+    const passwordHash = password
+      ? await sha256Hex(`${eventId}:${password}`)
+      : reused
+        ? eventRow.gallery_password_hash ?? null
+        : null;
     const expiresAt = expiresInDays
       ? new Date(Date.now() + expiresInDays * 86_400_000).toISOString()
-      : null;
+      : reused
+        ? eventRow.gallery_expires_at ?? null
+        : null;
 
     const { error: updateError } = await admin
       .from("events")
       .update({
+        gallery_token: token,
         gallery_token_hash: tokenHash,
         gallery_password_hash: passwordHash,
         gallery_expires_at: expiresAt,
@@ -119,6 +136,7 @@ Deno.serve(async (req) => {
       {
         success: true,
         token,
+        reused,
         password_protected: Boolean(passwordHash),
         expires_at: expiresAt,
       },

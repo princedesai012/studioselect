@@ -107,6 +107,9 @@ function StudioDashboard({
   });
 
   const [photoEvent, setPhotoEvent] = useState<StudioEvent | null>(null);
+  const [photoModalMode, setPhotoModalMode] = useState<"client" | "guest">(
+    "client"
+  );
   const [selectionEvent, setSelectionEvent] = useState<StudioEvent | null>(
     null
   );
@@ -232,12 +235,25 @@ function StudioDashboard({
     setGalleryLinkMessage("");
     setGalleryLinkError("");
     setLinkModalEvent(event);
+
+    void supabase
+      .from("events")
+      .select("gallery_token")
+      .eq("id", event.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.gallery_token) {
+          setGalleryLink(`${window.location.origin}/gallery/${data.gallery_token}`);
+          setGalleryLinkMessage("Existing private gallery link loaded.");
+        }
+      });
   }
 
   async function generateGalleryLink(
     event: StudioEvent,
     passwordValue = "",
-    expiryDaysValue = ""
+    expiryDaysValue = "",
+    regenerate = false
   ) {
     setGeneratingLinkEventId(event.id);
     setGalleryLink("");
@@ -254,6 +270,7 @@ function StudioDashboard({
         {
           body: {
             event_id: event.id,
+            ...(regenerate ? { regenerate: true } : {}),
             ...(passwordValue.trim()
               ? { password: passwordValue.trim() }
               : {}),
@@ -575,7 +592,10 @@ function StudioDashboard({
                   events={events}
                   onManagePhotos={(summary) => {
                     const full = events.find((item) => item.id === summary.id);
-                    if (full) setPhotoEvent(full);
+                    if (full) {
+                      setPhotoModalMode("client");
+                      setPhotoEvent(full);
+                    }
                   }}
                   onViewSelections={(summary) => {
                     const full = events.find((item) => item.id === summary.id);
@@ -591,10 +611,23 @@ function StudioDashboard({
             ) : activePage === "Guest galleries" ? (
               <Suspense fallback={pageFallback}>
                 <GuestGalleriesPage
+                  studioId={studioId}
                   events={events}
                   onViewSelections={(summary) => {
                     const full = events.find((item) => item.id === summary.id);
                     if (full) setSelectionEvent(full);
+                  }}
+                  onManageGuestPhotos={(summary) => {
+                    const full = events.find((item) => item.id === summary.id);
+                    if (full) {
+                      setPhotoModalMode("guest");
+                      setPhotoEvent(full);
+                    }
+                  }}
+                  onEventCreated={(createdEvent) => {
+                    setEvents((prev) => [createdEvent, ...prev]);
+                    setPhotoModalMode("guest");
+                    setPhotoEvent(createdEvent);
                   }}
                 />
               </Suspense>
@@ -647,7 +680,11 @@ function StudioDashboard({
         <Suspense fallback={null}>
           <PhotoManagerModal
             event={photoEvent}
-            onClose={() => setPhotoEvent(null)}
+            initialMode={photoModalMode}
+            onClose={() => {
+              setPhotoEvent(null);
+              void fetchStudioEvents(true);
+            }}
           />
         </Suspense>
       )}

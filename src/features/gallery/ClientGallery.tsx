@@ -15,6 +15,13 @@ type ClientGalleryProps = {
   token: string;
 };
 
+type GalleryFolder = {
+  id: string;
+  name: string;
+  sort_order: number;
+  selection_limit: number | null;
+};
+
 type ClientGalleryData = {
   event: {
     id: string;
@@ -24,9 +31,11 @@ type ClientGalleryData = {
     status: "published" | "submitted";
     selection_submitted_at: string | null;
   };
+  folders?: GalleryFolder[];
   photos: {
     id: string;
     file_name: string;
+    folder_id?: string | null;
     url: string;
   }[];
   selected_photo_ids: string[];
@@ -36,6 +45,7 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
   const [gallery, setGallery] = useState<ClientGalleryData | null>(null);
   const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([]);
   const [filterMode, setFilterMode] = useState<"all" | "selected">("all");
+  const [activeFolderId, setActiveFolderId] = useState<string>("all");
   const [visibleCount, setVisibleCount] = useState(48);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [requiresPassword, setRequiresPassword] = useState(false);
@@ -141,10 +151,34 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
   const isAtLimit =
     selectedPhotoIds.length >= (gallery?.event.selection_limit ?? 0);
 
+  const folders = gallery?.folders ?? [];
+  const folderById = new Map(folders.map((folder) => [folder.id, folder]));
+
+  const selectedCountByFolder = new Map<string, number>();
+  if (gallery) {
+    for (const photo of gallery.photos) {
+      if (photo.folder_id && selectedPhotoIds.includes(photo.id)) {
+        selectedCountByFolder.set(
+          photo.folder_id,
+          (selectedCountByFolder.get(photo.folder_id) ?? 0) + 1
+        );
+      }
+    }
+  }
+
   const displayedPhotos = gallery
-    ? filterMode === "selected"
-      ? gallery.photos.filter((photo) => selectedPhotoIds.includes(photo.id))
-      : gallery.photos
+    ? gallery.photos.filter((photo) => {
+        if (filterMode === "selected" && !selectedPhotoIds.includes(photo.id)) {
+          return false;
+        }
+        if (activeFolderId === "general") {
+          return !photo.folder_id;
+        }
+        if (activeFolderId !== "all") {
+          return photo.folder_id === activeFolderId;
+        }
+        return true;
+      })
     : [];
 
   useEffect(() => {
@@ -178,6 +212,21 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
           `You can select a maximum of ${gallery.event.selection_limit} photos.`
         );
         return current;
+      }
+      if (gallery) {
+        const targetPhoto = gallery.photos.find((p) => p.id === photoId);
+        if (targetPhoto?.folder_id) {
+          const folder = folderById.get(targetPhoto.folder_id);
+          if (folder?.selection_limit) {
+            const folderCount = selectedCountByFolder.get(folder.id) ?? 0;
+            if (folderCount >= folder.selection_limit) {
+              setMessage(
+                `${folder.name} allows a maximum of ${folder.selection_limit} selected photos.`
+              );
+              return current;
+            }
+          }
+        }
       }
       return [...current, photoId];
     });
@@ -342,6 +391,109 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
   const lightboxPhoto =
     lightboxIndex !== null ? displayedPhotos[lightboxIndex] ?? null : null;
 
+  const folderSections: {
+    key: string;
+    title: string;
+    limit: number | null;
+    selectedCount: number;
+    items: typeof visiblePhotos;
+  }[] = [];
+
+  if (folders.length > 0 && activeFolderId === "all") {
+    for (const folder of folders) {
+      const items = visiblePhotos.filter((p) => p.folder_id === folder.id);
+      if (items.length > 0) {
+        folderSections.push({
+          key: folder.id,
+          title: folder.name,
+          limit: folder.selection_limit,
+          selectedCount: selectedCountByFolder.get(folder.id) ?? 0,
+          items,
+        });
+      }
+    }
+    const generalItems = visiblePhotos.filter((p) => !p.folder_id);
+    if (generalItems.length > 0) {
+      folderSections.push({
+        key: "general",
+        title: "General",
+        limit: null,
+        selectedCount: generalItems.filter((p) =>
+          selectedPhotoIds.includes(p.id)
+        ).length,
+        items: generalItems,
+      });
+    }
+  }
+
+  function renderPhotoCard(
+    photo: (typeof visiblePhotos)[number],
+    index: number
+  ) {
+    const selected = selectedPhotoIds.includes(photo.id);
+    const folder = photo.folder_id ? folderById.get(photo.folder_id) : undefined;
+    const folderAtLimit = Boolean(
+      folder?.selection_limit &&
+        (selectedCountByFolder.get(folder.id) ?? 0) >= folder.selection_limit
+    );
+    const disabled =
+      isLocked || saving || (!selected && (isAtLimit || folderAtLimit));
+
+    return (
+      <div
+        key={photo.id}
+        className={`group relative overflow-hidden rounded-lg border bg-white transition ${
+          selected
+            ? "border-[#3D8B7D] ring-2 ring-[#3D8B7D]/40"
+            : "border-[#E6E4DF] hover:border-[#687076]/50"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setLightboxIndex(index)}
+          aria-label={`Preview ${photo.file_name}`}
+          className="relative block w-full overflow-hidden bg-[#FAF9F6]"
+        >
+          <img
+            src={photo.url}
+            alt={photo.file_name}
+            loading="lazy"
+            className="aspect-square w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+          />
+          <span className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/30 to-transparent" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setLightboxIndex(index)}
+          aria-label={`Open ${photo.file_name} full screen`}
+          className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#1E2022]/65 text-white opacity-0 backdrop-blur-sm transition group-hover:opacity-100"
+        >
+          <Maximize2 size={14} />
+        </button>
+
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => togglePhoto(photo.id)}
+          aria-pressed={selected}
+          className={`absolute right-2 top-2 inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
+            selected
+              ? "bg-[#3D8B7D] text-white"
+              : "bg-white/95 text-[#1E2022] ring-1 ring-[#E6E4DF] hover:bg-white"
+          } disabled:cursor-default disabled:opacity-70`}
+        >
+          {selected && <Check size={12} />}
+          {selected ? "Selected" : isLocked ? "Not selected" : "Select"}
+        </button>
+
+        <p className="truncate px-3 py-2 text-xs font-medium text-[#1E2022]">
+          {photo.file_name}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-[#FAF9F6] px-4 py-8 text-[#1E2022] sm:px-6 sm:py-10">
       <div className="mx-auto max-w-6xl">
@@ -424,37 +576,102 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
           </p>
 
           {gallery.photos.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setFilterMode("all");
-                  setVisibleCount(48);
-                  setLightboxIndex(null);
-                }}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                  filterMode === "all"
-                    ? "bg-[#2A5C55] text-white"
-                    : "border border-[#E6E4DF] bg-white text-[#687076] hover:bg-[#FAF9F6]"
-                }`}
-              >
-                All photos ({gallery.photos.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setFilterMode("selected");
-                  setVisibleCount(48);
-                  setLightboxIndex(null);
-                }}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                  filterMode === "selected"
-                    ? "bg-[#3D8B7D] text-white"
-                    : "border border-[#E6E4DF] bg-white text-[#687076] hover:bg-[#FAF9F6]"
-                }`}
-              >
-                Selected only ({selectedPhotoIds.length})
-              </button>
+            <div className="mt-4 space-y-2.5">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterMode("all");
+                    setVisibleCount(48);
+                    setLightboxIndex(null);
+                  }}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                    filterMode === "all"
+                      ? "bg-[#2A5C55] text-white"
+                      : "border border-[#E6E4DF] bg-white text-[#687076] hover:bg-[#FAF9F6]"
+                  }`}
+                >
+                  All photos ({gallery.photos.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterMode("selected");
+                    setVisibleCount(48);
+                    setLightboxIndex(null);
+                  }}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                    filterMode === "selected"
+                      ? "bg-[#3D8B7D] text-white"
+                      : "border border-[#E6E4DF] bg-white text-[#687076] hover:bg-[#FAF9F6]"
+                  }`}
+                >
+                  Selected only ({selectedPhotoIds.length})
+                </button>
+              </div>
+
+              {folders.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveFolderId("all");
+                      setVisibleCount(48);
+                      setLightboxIndex(null);
+                    }}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      activeFolderId === "all"
+                        ? "bg-[#1E2022] text-white"
+                        : "border border-[#E6E4DF] bg-[#FAF9F6] text-[#687076] hover:bg-white"
+                    }`}
+                  >
+                    All Ceremonies
+                  </button>
+                  {folders.map((folder) => {
+                    const folderSelected = selectedCountByFolder.get(folder.id) ?? 0;
+                    const isActive = activeFolderId === folder.id;
+                    return (
+                      <button
+                        key={folder.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveFolderId(folder.id);
+                          setVisibleCount(48);
+                          setLightboxIndex(null);
+                        }}
+                        className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                          isActive
+                            ? "bg-[#1E2022] text-white"
+                            : "border border-[#E6E4DF] bg-[#FAF9F6] text-[#687076] hover:bg-white"
+                        }`}
+                      >
+                        {folder.name} ({folderSelected}
+                        {folder.selection_limit
+                          ? ` / ${folder.selection_limit}`
+                          : ""}
+                        )
+                      </button>
+                    );
+                  })}
+                  {gallery.photos.some((p) => !p.folder_id) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveFolderId("general");
+                        setVisibleCount(48);
+                        setLightboxIndex(null);
+                      }}
+                      className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                        activeFolderId === "general"
+                          ? "bg-[#1E2022] text-white"
+                          : "border border-[#E6E4DF] bg-[#FAF9F6] text-[#687076] hover:bg-white"
+                      }`}
+                    >
+                      General
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </header>
@@ -485,70 +702,48 @@ export default function ClientGallery({ token }: ClientGalleryProps) {
             No photos selected yet. Switch to &ldquo;All photos&rdquo; to start
             choosing.
           </div>
+        ) : folderSections.length > 0 ? (
+          <>
+            <div className="space-y-8">
+              {folderSections.map((section) => (
+                <section key={section.key}>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E4DF] pb-2">
+                    <h2 className="text-base font-bold text-[#1E2022]">
+                      {section.title}
+                    </h2>
+                    <span className="text-xs font-medium tabular-nums text-[#687076]">
+                      {section.items.length} photo(s) · {section.selectedCount}
+                      {section.limit ? ` / ${section.limit}` : ""} selected
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+                    {section.items.map((photo) =>
+                      renderPhotoCard(photo, displayedPhotos.indexOf(photo))
+                    )}
+                  </div>
+                </section>
+              ))}
+            </div>
+
+            {displayedPhotos.length > visibleCount && (
+              <div className="mt-6 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((count) => count + 48)}
+                  className="rounded-lg border border-[#E6E4DF] bg-white px-5 py-2.5 text-sm font-semibold text-[#1E2022] hover:bg-[#FAF9F6]"
+                >
+                  Load more photos ({displayedPhotos.length - visibleCount}{" "}
+                  remaining)
+                </button>
+              </div>
+            )}
+          </>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-              {visiblePhotos.map((photo, index) => {
-                const selected = selectedPhotoIds.includes(photo.id);
-                const disabled = isLocked || saving || (!selected && isAtLimit);
-                return (
-                  <div
-                    key={photo.id}
-                    className={`group relative overflow-hidden rounded-lg border bg-white transition ${
-                      selected
-                        ? "border-[#3D8B7D] ring-2 ring-[#3D8B7D]/40"
-                        : "border-[#E6E4DF] hover:border-[#687076]/50"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setLightboxIndex(index)}
-                      aria-label={`Preview ${photo.file_name}`}
-                      className="relative block w-full overflow-hidden bg-[#FAF9F6]"
-                    >
-                      <img
-                        src={photo.url}
-                        alt={photo.file_name}
-                        loading="lazy"
-                        className="aspect-square w-full object-cover transition duration-300 group-hover:scale-[1.02]"
-                      />
-                      <span className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/30 to-transparent" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setLightboxIndex(index)}
-                      aria-label={`Open ${photo.file_name} full screen`}
-                      className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#1E2022]/65 text-white opacity-0 backdrop-blur-sm transition group-hover:opacity-100"
-                    >
-                      <Maximize2 size={14} />
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => togglePhoto(photo.id)}
-                      aria-pressed={selected}
-                      className={`absolute right-2 top-2 inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                        selected
-                          ? "bg-[#3D8B7D] text-white"
-                          : "bg-white/95 text-[#1E2022] ring-1 ring-[#E6E4DF] hover:bg-white"
-                      } disabled:cursor-default disabled:opacity-70`}
-                    >
-                      {selected && <Check size={12} />}
-                      {selected
-                        ? "Selected"
-                        : isLocked
-                          ? "Not selected"
-                          : "Select"}
-                    </button>
-
-                    <p className="truncate px-3 py-2 text-xs font-medium text-[#1E2022]">
-                      {photo.file_name}
-                    </p>
-                  </div>
-                );
-              })}
+              {visiblePhotos.map((photo, index) =>
+                renderPhotoCard(photo, index)
+              )}
             </div>
 
             {displayedPhotos.length > visibleCount && (

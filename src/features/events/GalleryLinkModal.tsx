@@ -12,7 +12,8 @@ type GalleryLinkModalProps = {
   onGenerate: (
     event: StudioEvent,
     password: string,
-    expiryDays: string
+    expiryDays: string,
+    regenerate?: boolean
   ) => Promise<void>;
 };
 
@@ -137,6 +138,17 @@ export default function GalleryLinkModal({
                 <ArrowUpRight size={15} />
                 Open
               </a>
+            </div>
+
+            <div className="border-t border-[#E6E4DF] pt-3">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onGenerate(event, password, expiryDays, true)}
+                className="text-xs font-medium text-[#687076] underline-offset-2 hover:text-[#1E2022] hover:underline disabled:opacity-50"
+              >
+                {busy ? "Regenerating..." : "Regenerate new link (replaces old link)"}
+              </button>
             </div>
           </div>
         ) : (

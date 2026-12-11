@@ -78,11 +78,21 @@ Deno.serve(async (req) => {
       }
     }
 
-    const { data: photoRows, error: photosError } = await admin
-      .from("event_photos")
-      .select("id, file_name, storage_path")
-      .eq("event_id", event.id)
-      .order("created_at", { ascending: true });
+    const [{ data: folderRows }, { data: photoRows, error: photosError }] =
+      await Promise.all([
+        admin
+          .from("event_folders")
+          .select("id, name, sort_order, selection_limit")
+          .eq("event_id", event.id)
+          .order("sort_order", { ascending: true })
+          .order("created_at", { ascending: true }),
+        admin
+          .from("event_photos")
+          .select("id, file_name, storage_path, folder_id")
+          .eq("event_id", event.id)
+          .eq("is_guest_only", false)
+          .order("created_at", { ascending: true }),
+      ]);
 
     if (photosError) {
       return Response.json(
@@ -138,9 +148,16 @@ Deno.serve(async (req) => {
           status: event.status,
           selection_submitted_at: event.selection_submitted_at,
         },
+        folders: (folderRows ?? []).map((f) => ({
+          id: f.id,
+          name: f.name,
+          sort_order: f.sort_order,
+          selection_limit: f.selection_limit,
+        })),
         photos: photos.map((p) => ({
           id: p.id,
           file_name: p.file_name,
+          folder_id: p.folder_id ?? null,
           url: signedUrlByPath.get(p.storage_path as string) ?? "",
         })),
         selected_photo_ids: (selectionRows ?? []).map((s) => s.photo_id),

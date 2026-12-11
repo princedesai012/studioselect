@@ -1,5 +1,6 @@
 export type ExportableSelection = {
   fileName: string;
+  folderName?: string;
   selectedAt: string;
   sizeBytes: number;
 };
@@ -12,10 +13,11 @@ function escapeCsvCell(value: string): string {
 }
 
 export function buildSelectionsCsv(rows: ExportableSelection[]): string {
-  const header = ["file_name", "selected_at", "size_mb"].join(",");
+  const header = ["file_name", "ceremony_folder", "selected_at", "size_mb"].join(",");
   const lines = rows.map((row) =>
     [
       escapeCsvCell(row.fileName),
+      escapeCsvCell(row.folderName ?? "General"),
       escapeCsvCell(row.selectedAt),
       (row.sizeBytes / (1024 * 1024)).toFixed(2),
     ].join(",")

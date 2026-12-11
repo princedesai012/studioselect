@@ -9,7 +9,9 @@ lerna-debug.log*
 
 node_modules
 dist
-/brag-output
+/brag-output-2026-12-08-124407
+/brag-output/*
+/brag-output-2026-12-11-092206
 dist-ssr
 *.local
 .agent

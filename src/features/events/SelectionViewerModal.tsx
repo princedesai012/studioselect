@@ -33,6 +33,7 @@ export type SelectionViewerEvent = {
 type SelectedPhotoItem = {
   id: string;
   fileName: string;
+  folderName: string;
   storagePath: string;
   sizeBytes: number;
   selectedAt: string;
@@ -77,11 +78,26 @@ export default function SelectionViewerModal({
       setMessage("");
       setMessageError(false);
 
-      const { data: selectionRows, error: selError } = await supabase
-        .from("selections")
-        .select("photo_id, selected_at")
-        .eq("event_id", event.id)
-        .order("selected_at", { ascending: true });
+      const [{ data: eventLinkRow }, { data: selectionRows, error: selError }] =
+        await Promise.all([
+          supabase
+            .from("events")
+            .select("guest_token, guest_pin")
+            .eq("id", event.id)
+            .maybeSingle(),
+          supabase
+            .from("selections")
+            .select("photo_id, selected_at")
+            .eq("event_id", event.id)
+            .order("selected_at", { ascending: true }),
+        ]);
+
+      if (eventLinkRow?.guest_token && eventLinkRow?.guest_pin) {
+        setGuestShare({
+          url: `${window.location.origin}/guest/${eventLinkRow.guest_token}`,
+          pin: String(eventLinkRow.guest_pin),
+        });
+      }
 
       if (cancelled) return;
 
@@ -100,11 +116,22 @@ export default function SelectionViewerModal({
       }
 
       const photoIds = selections.map((row) => row.photo_id as string);
-      const { data: photoRows, error: photoError } = await supabase
-        .from("event_photos")
-        .select("id, storage_path, file_name, size_bytes")
-        .eq("event_id", event.id)
-        .in("id", photoIds);
+      const [{ data: folderRows }, { data: photoRows, error: photoError }] =
+        await Promise.all([
+          supabase
+            .from("event_folders")
+            .select("id, name")
+            .eq("event_id", event.id),
+          supabase
+            .from("event_photos")
+            .select("id, storage_path, file_name, size_bytes, folder_id")
+            .eq("event_id", event.id)
+            .in("id", photoIds),
+        ]);
+
+      const folderNameById = new Map(
+        (folderRows ?? []).map((f) => [f.id as string, f.name as string])
+      );
 
       if (cancelled) return;
 
@@ -162,6 +189,9 @@ export default function SelectionViewerModal({
         merged.push({
           id: photo.id as string,
           fileName: photo.file_name as string,
+          folderName: photo.folder_id
+            ? folderNameById.get(photo.folder_id as string) ?? "General"
+            : "General",
           storagePath: photo.storage_path as string,
           sizeBytes: Number(photo.size_bytes ?? 0),
           selectedAt: sel.selected_at as string,
@@ -185,6 +215,7 @@ export default function SelectionViewerModal({
     const csv = buildSelectionsCsv(
       items.map((item) => ({
         fileName: item.fileName,
+        folderName: item.folderName,
         selectedAt: item.selectedAt,
         sizeBytes: item.sizeBytes,
       }))
@@ -309,7 +340,7 @@ export default function SelectionViewerModal({
     }
   }
 
-  async function handleGenerateGuestLink() {
+  async function handleGenerateGuestLink(regenerate = false) {
     if (items.length === 0 || generatingGuestLink) return;
 
     setGeneratingGuestLink(true);
@@ -326,6 +357,7 @@ export default function SelectionViewerModal({
         {
           body: {
             event_id: event.id,
+            ...(regenerate ? { regenerate: true } : {}),
             ...(expiresInDays ? { expires_in_days: expiresInDays } : {}),
           },
         }
@@ -341,7 +373,9 @@ export default function SelectionViewerModal({
       const url = `${window.location.origin}/guest/${data.token}`;
       setGuestShare({ url, pin: String(data.pin) });
       setMessage(
-        `Guest link & 6-digit code (${data.pin}) generated for ${items.length} selected photo(s).`
+        data.reused
+          ? `Using existing guest link & 6-digit code (${data.pin}).`
+          : `Guest link & 6-digit code (${data.pin}) generated for ${items.length} selected photo(s).`
       );
       setMessageError(false);
     } catch (err) {
@@ -470,7 +504,7 @@ export default function SelectionViewerModal({
           <button
             type="button"
             disabled={loading || items.length === 0 || generatingGuestLink}
-            onClick={() => void handleGenerateGuestLink()}
+            onClick={() => void handleGenerateGuestLink(Boolean(guestShare))}
             className="inline-flex items-center gap-2 rounded-lg border border-[#2A5C55]/35 bg-[#2A5C55]/8 px-4 py-2 text-sm font-semibold text-[#2A5C55] hover:bg-[#2A5C55]/15 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Share2 size={16} />
@@ -634,6 +668,9 @@ export default function SelectionViewerModal({
                   </div>
                 )}
                 <div className="p-2">
+                  <span className="mb-1 inline-block rounded bg-[#2A5C55]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#2A5C55]">
+                    {item.folderName}
+                  </span>
                   <p
                     className="truncate text-xs font-medium"
                     title={item.fileName}

@@ -70,6 +70,7 @@ Deno.serve(async (req) => {
       body.expires_in_days > 0
         ? body.expires_in_days
         : null;
+    const regenerate = body?.regenerate === true;
 
     if (!eventId) {
       return Response.json(
@@ -81,7 +82,9 @@ Deno.serve(async (req) => {
     const admin = createClient(supabaseUrl, serviceKey);
     const { data: eventRow, error: eventError } = await admin
       .from("events")
-      .select("id, studio:studios!inner(owner_user_id)")
+      .select(
+        "id, guest_token, guest_pin, guest_token_hash, guest_pin_hash, guest_expires_at, studio:studios!inner(owner_user_id)"
+      )
       .eq("id", eventId)
       .single();
 
@@ -96,39 +99,72 @@ Deno.serve(async (req) => {
       );
     }
 
-    const { count: selectedCount, error: countError } = await admin
-      .from("selections")
-      .select("id", { count: "exact", head: true })
-      .eq("event_id", eventId);
+    const [
+      { count: selectedCount, error: countError },
+      { count: manualGuestCount, error: manualCountError },
+    ] = await Promise.all([
+      admin
+        .from("selections")
+        .select("id", { count: "exact", head: true })
+        .eq("event_id", eventId),
+      admin
+        .from("event_photos")
+        .select("id", { count: "exact", head: true })
+        .eq("event_id", eventId)
+        .eq("is_guest_only", true),
+    ]);
 
-    if (countError) {
+    if (countError || manualCountError) {
       return Response.json(
-        { success: false, error: countError.message },
+        {
+          success: false,
+          error: (countError ?? manualCountError)!.message,
+        },
         { status: 500, headers: corsHeaders }
       );
     }
 
-    if (!selectedCount || selectedCount === 0) {
+    const totalGuestPhotos = (selectedCount ?? 0) + (manualGuestCount ?? 0);
+    if (totalGuestPhotos === 0) {
       return Response.json(
         {
           success: false,
-          error: "At least 1 selected photo is required to create a guest link.",
+          error:
+            "Upload guest photos or have at least 1 selected photo to create a guest link.",
         },
         { status: 400, headers: corsHeaders }
       );
     }
 
-    const token = generateToken();
-    const pin = generateSixDigitPin();
-    const tokenHash = await sha256Hex(token);
-    const pinHash = await sha256Hex(`${eventId}:guest:${pin}`);
+    const existingToken =
+      typeof eventRow.guest_token === "string" && eventRow.guest_token
+        ? eventRow.guest_token
+        : null;
+    const existingPin =
+      typeof eventRow.guest_pin === "string" && eventRow.guest_pin
+        ? eventRow.guest_pin
+        : null;
+    const reused = Boolean(existingToken && existingPin && !regenerate);
+
+    const token = reused ? existingToken! : generateToken();
+    const pin = reused ? existingPin! : generateSixDigitPin();
+    const tokenHash = reused && eventRow.guest_token_hash
+      ? eventRow.guest_token_hash
+      : await sha256Hex(token);
+    const pinHash = reused && eventRow.guest_pin_hash
+      ? eventRow.guest_pin_hash
+      : await sha256Hex(`${eventId}:guest:${pin}`);
     const expiresAt = expiresInDays
       ? new Date(Date.now() + expiresInDays * 86_400_000).toISOString()
-      : null;
+      : reused
+        ? eventRow.guest_expires_at ?? null
+        : null;
 
     const { error: updateError } = await admin
       .from("events")
       .update({
+        guest_token: token,
+        guest_pin: pin,
         guest_token_hash: tokenHash,
         guest_pin_hash: pinHash,
         guest_expires_at: expiresAt,
@@ -147,7 +183,8 @@ Deno.serve(async (req) => {
         success: true,
         token,
         pin,
-        selected_count: selectedCount,
+        reused,
+        selected_count: totalGuestPhotos,
         expires_at: expiresAt,
       },
       { status: 200, headers: corsHeaders }

@@ -21,9 +21,16 @@ type GuestGalleryProps = {
   token: string;
 };
 
+type GuestFolder = {
+  id: string;
+  name: string;
+  sort_order: number;
+};
+
 type GuestPhoto = {
   id: string;
   file_name: string;
+  folder_id?: string | null;
   size_bytes: number;
   thumb_url: string;
   download_url: string;
@@ -35,6 +42,7 @@ type GuestGalleryData = {
     event_name: string;
     event_date: string | null;
   };
+  folders?: GuestFolder[];
   photos: GuestPhoto[];
 };
 
@@ -58,6 +66,7 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
   const [searchingFace, setSearchingFace] = useState(false);
   const [matchedPhotoIds, setMatchedPhotoIds] = useState<string[] | null>(null);
   const [showMatchedOnly, setShowMatchedOnly] = useState(false);
+  const [activeFolderId, setActiveFolderId] = useState<string>("all");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -142,11 +151,20 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
     };
   }, [fetchGuestGallery]);
 
+  const folders = gallery?.folders ?? [];
   const photos = gallery?.photos ?? [];
-  const displayedPhotos =
-    showMatchedOnly && matchedPhotoIds !== null
-      ? photos.filter((photo) => matchedPhotoIds.includes(photo.id))
-      : photos;
+  const displayedPhotos = photos.filter((photo) => {
+    if (showMatchedOnly && matchedPhotoIds !== null) {
+      if (!matchedPhotoIds.includes(photo.id)) return false;
+    }
+    if (activeFolderId === "general") {
+      return !photo.folder_id;
+    }
+    if (activeFolderId !== "all") {
+      return photo.folder_id === activeFolderId;
+    }
+    return true;
+  });
 
   useEffect(() => {
     if (lightboxIndex === null) return;
@@ -402,6 +420,25 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
   const lightboxPhoto =
     lightboxIndex !== null ? displayedPhotos[lightboxIndex] ?? null : null;
 
+  const folderSections: { key: string; title: string; items: GuestPhoto[] }[] =
+    [];
+  if (folders.length > 0 && activeFolderId === "all") {
+    for (const folder of folders) {
+      const items = visiblePhotos.filter((p) => p.folder_id === folder.id);
+      if (items.length > 0) {
+        folderSections.push({ key: folder.id, title: folder.name, items });
+      }
+    }
+    const generalItems = visiblePhotos.filter((p) => !p.folder_id);
+    if (generalItems.length > 0) {
+      folderSections.push({
+        key: "general",
+        title: "General",
+        items: generalItems,
+      });
+    }
+  }
+
   return (
     <main className="min-h-screen bg-[#FAF9F6] px-4 py-8 text-[#1E2022] sm:px-6 sm:py-10">
       <div className="mx-auto max-w-6xl">
@@ -486,6 +523,65 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
             with a selfie to filter photos of yourself.
           </p>
 
+          {folders.length > 0 && photos.length > 0 && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveFolderId("all");
+                  setVisibleCount(48);
+                  setLightboxIndex(null);
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  activeFolderId === "all"
+                    ? "bg-[#1E2022] text-white"
+                    : "border border-[#E6E4DF] bg-[#FAF9F6] text-[#687076] hover:bg-white"
+                }`}
+              >
+                All Ceremonies
+              </button>
+              {folders.map((folder) => {
+                const count = photos.filter((p) => p.folder_id === folder.id).length;
+                if (count === 0) return null;
+                return (
+                  <button
+                    key={folder.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveFolderId(folder.id);
+                      setVisibleCount(48);
+                      setLightboxIndex(null);
+                    }}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      activeFolderId === folder.id
+                        ? "bg-[#1E2022] text-white"
+                        : "border border-[#E6E4DF] bg-[#FAF9F6] text-[#687076] hover:bg-white"
+                    }`}
+                  >
+                    {folder.name} ({count})
+                  </button>
+                );
+              })}
+              {photos.some((p) => !p.folder_id) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveFolderId("general");
+                    setVisibleCount(48);
+                    setLightboxIndex(null);
+                  }}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    activeFolderId === "general"
+                      ? "bg-[#1E2022] text-white"
+                      : "border border-[#E6E4DF] bg-[#FAF9F6] text-[#687076] hover:bg-white"
+                  }`}
+                >
+                  General
+                </button>
+              )}
+            </div>
+          )}
+
           {matchedPhotoIds !== null && (
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <button
@@ -545,6 +641,89 @@ export default function GuestGallery({ token }: GuestGalleryProps) {
               ? "No photos matched your selfie yet."
               : "No photos are available in this gallery yet."}
           </div>
+        ) : folderSections.length > 0 ? (
+          <>
+            <div className="space-y-8">
+              {folderSections.map((section) => (
+                <section key={section.key}>
+                  <div className="mb-3 flex items-center justify-between border-b border-[#E6E4DF] pb-2">
+                    <h2 className="text-base font-bold text-[#1E2022]">
+                      {section.title}
+                    </h2>
+                    <span className="text-xs font-medium tabular-nums text-[#687076]">
+                      {section.items.length} photo(s)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+                    {section.items.map((photo) => {
+                      const globalIndex = displayedPhotos.indexOf(photo);
+                      return (
+                        <div
+                          key={photo.id}
+                          className="group relative overflow-hidden rounded-lg border border-[#E6E4DF] bg-white transition hover:border-[#687076]/50"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setLightboxIndex(globalIndex)}
+                            aria-label={`Preview ${photo.file_name}`}
+                            className="relative block w-full overflow-hidden bg-[#FAF9F6]"
+                          >
+                            <img
+                              src={photo.thumb_url}
+                              alt={photo.file_name}
+                              loading="lazy"
+                              className="aspect-square w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                            />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setLightboxIndex(globalIndex)}
+                            aria-label={`Open ${photo.file_name} full screen`}
+                            className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#1E2022]/65 text-white opacity-0 backdrop-blur-sm transition group-hover:opacity-100"
+                          >
+                            <Maximize2 size={14} />
+                          </button>
+
+                          <div className="flex items-center justify-between gap-2 px-3 py-2">
+                            <p
+                              className="min-w-0 truncate text-xs font-medium text-[#1E2022]"
+                              title={photo.file_name}
+                            >
+                              {photo.file_name}
+                            </p>
+                            <button
+                              type="button"
+                              disabled={downloadingPhotoId === photo.id}
+                              onClick={() => void handleDownloadSingle(photo)}
+                              aria-label={`Download ${photo.file_name}`}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#E6E4DF] bg-[#FAF9F6] px-2 py-1 text-[11px] font-semibold text-[#1E2022] hover:bg-[#E6E4DF]/60 disabled:opacity-50"
+                            >
+                              <Download size={12} />
+                              {downloadingPhotoId === photo.id ? "..." : "Save"}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+
+            {displayedPhotos.length > visibleCount && (
+              <div className="mt-6 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((count) => count + 48)}
+                  className="rounded-lg border border-[#E6E4DF] bg-white px-5 py-2.5 text-sm font-semibold text-[#1E2022] hover:bg-[#FAF9F6]"
+                >
+                  Load more photos ({displayedPhotos.length - visibleCount}{" "}
+                  remaining)
+                </button>
+              </div>
+            )}
+          </>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">

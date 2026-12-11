@@ -6,6 +6,7 @@ import {
 } from "../src/lib/exportSelections.ts";
 import { getThumbnailStoragePath } from "../src/lib/imageThumbnails.ts";
 import { formatPgVector } from "../src/lib/faceRecognition.ts";
+import { extractFolderFromRelativePath } from "../src/lib/folderUpload.ts";
 import {
   buildZipBytes,
   deduplicateZipFilenames,
@@ -18,6 +19,7 @@ describe("exportSelections", () => {
     const csv = buildSelectionsCsv([
       {
         fileName: 'IMG_001, "Final".jpg',
+        folderName: "Haldi",
         selectedAt: "2026-12-01T10:00:00.000Z",
         sizeBytes: 5 * 1024 * 1024,
       },
@@ -29,14 +31,14 @@ describe("exportSelections", () => {
     ]);
 
     const lines = csv.split("\r\n");
-    assert.equal(lines[0], "file_name,selected_at,size_mb");
+    assert.equal(lines[0], "file_name,ceremony_folder,selected_at,size_mb");
     assert.equal(
       lines[1],
-      '"IMG_001, ""Final"".jpg",2026-12-01T10:00:00.000Z,5.00'
+      '"IMG_001, ""Final"".jpg",Haldi,2026-12-01T10:00:00.000Z,5.00'
     );
     assert.equal(
       lines[2],
-      "DSC_1024.jpg,2026-12-01T10:05:00.000Z,2.50"
+      "DSC_1024.jpg,General,2026-12-01T10:05:00.000Z,2.50"
     );
   });
 
@@ -122,5 +124,17 @@ describe("faceRecognition", () => {
   it("formats 128-d face embeddings into pgvector syntax", () => {
     const vec = formatPgVector([0.12345678, -0.5, Number.NaN]);
     assert.equal(vec, "[0.123457,-0.500000,0]");
+  });
+});
+
+describe("folderUpload", () => {
+  it("extracts ceremony folder name from relative folder paths", () => {
+    assert.equal(extractFolderFromRelativePath("Haldi/IMG_001.jpg"), "Haldi");
+    assert.equal(
+      extractFolderFromRelativePath("Aarav_Wedding/Sangeet/IMG_002.jpg"),
+      "Sangeet"
+    );
+    assert.equal(extractFolderFromRelativePath("IMG_003.jpg"), null);
+    assert.equal(extractFolderFromRelativePath(""), null);
   });
 });

@@ -106,21 +106,32 @@ Deno.serve(async (req) => {
       );
     }
 
-    const { data: selectionRows, error: selError } = await admin
-      .from("selections")
-      .select("photo_id")
-      .eq("event_id", event.id);
+    const [
+      { data: selectionRows, error: selError },
+      { data: manualGuestRows, error: manualError },
+    ] = await Promise.all([
+      admin
+        .from("selections")
+        .select("photo_id")
+        .eq("event_id", event.id),
+      admin
+        .from("event_photos")
+        .select("id")
+        .eq("event_id", event.id)
+        .eq("is_guest_only", true),
+    ]);
 
-    if (selError) {
+    if (selError || manualError) {
       return Response.json(
-        { success: false, error: selError.message },
+        { success: false, error: (selError ?? manualError)!.message },
         { status: 500, headers: corsHeaders }
       );
     }
 
-    const allowedIds = new Set(
-      (selectionRows ?? []).map((row) => row.photo_id as string)
-    );
+    const allowedIds = new Set([
+      ...(selectionRows ?? []).map((row) => row.photo_id as string),
+      ...(manualGuestRows ?? []).map((row) => row.id as string),
+    ]);
     const matchedPhotoIds = (matchedRows ?? [])
       .map((row: { photo_id: string }) => row.photo_id)
       .filter((id: string) => allowedIds.has(id));

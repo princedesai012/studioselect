@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import {
   ArrowUpRight,
   Copy,
+  FolderUp,
   Images,
   Link,
   ListChecks,
@@ -11,8 +12,11 @@ import {
   Plus,
   Share2,
   Users,
+  X,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { mapDatabaseEvent } from "../../types/studio";
+import type { DatabaseEvent, StudioEvent } from "../../types/studio";
 
 export type WorkspaceEventSummary = {
   id: string;
@@ -388,24 +392,161 @@ export function SettingsPage({
 
 
 export function GuestGalleriesPage({
+  studioId,
   events,
   onViewSelections,
+  onManageGuestPhotos,
+  onEventCreated,
 }: {
+  studioId: string;
   events: WorkspaceEventSummary[];
   onViewSelections: (event: WorkspaceEventSummary) => void;
+  onManageGuestPhotos: (event: WorkspaceEventSummary) => void;
+  onEventCreated: (event: StudioEvent) => void;
 }) {
   const [busyEventId, setBusyEventId] = useState<string | null>(null);
   const [expiryDays, setExpiryDays] = useState("30");
   const [generatedByEvent, setGeneratedByEvent] = useState<
     Record<string, { url: string; pin: string; count: number }>
   >({});
+  const [guestOnlyCountByEvent, setGuestOnlyCountByEvent] = useState<
+    Record<string, number>
+  >({});
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createMode, setCreateMode] = useState<"new" | "existing">("new");
+  const [existingEventId, setExistingEventId] = useState("");
+  const [clientName, setClientName] = useState("");
+  const [eventTitle, setEventTitle] = useState("Wedding");
+  const [eventDate, setEventDate] = useState("");
+  const [creatingEvent, setCreatingEvent] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [isError, setIsError] = useState(false);
 
-  const readyEvents = events.filter((event) => event.selected > 0);
-  const waitingEvents = events.filter((event) => event.selected === 0);
+  useEffect(() => {
+    let cancelled = false;
+    async function loadGuestMeta() {
+      if (events.length === 0) return;
+      const eventIds = events.map((e) => e.id);
+      const [{ data: linkRows }, { data: guestPhotoRows }] = await Promise.all([
+        supabase
+          .from("events")
+          .select("id, guest_token, guest_pin")
+          .in("id", eventIds),
+        supabase
+          .from("event_photos")
+          .select("event_id")
+          .in("event_id", eventIds)
+          .eq("is_guest_only", true),
+      ]);
 
-  async function handleGenerate(event: WorkspaceEventSummary) {
+      if (cancelled) return;
+
+      const counts: Record<string, number> = {};
+      for (const row of guestPhotoRows ?? []) {
+        const eid = row.event_id as string;
+        counts[eid] = (counts[eid] ?? 0) + 1;
+      }
+      setGuestOnlyCountByEvent(counts);
+
+      const preloaded: Record<
+        string,
+        { url: string; pin: string; count: number }
+      > = {};
+      for (const row of linkRows ?? []) {
+        if (row.guest_token && row.guest_pin) {
+          const eid = row.id as string;
+          const ev = events.find((e) => e.id === eid);
+          preloaded[eid] = {
+            url: `${window.location.origin}/guest/${row.guest_token}`,
+            pin: String(row.guest_pin),
+            count: (ev?.selected ?? 0) + (counts[eid] ?? 0),
+          };
+        }
+      }
+      if (Object.keys(preloaded).length > 0) {
+        setGeneratedByEvent((prev) => ({ ...preloaded, ...prev }));
+      }
+    }
+    void loadGuestMeta();
+    return () => {
+      cancelled = true;
+    };
+  }, [events]);
+
+  const readyEvents = events.filter(
+    (event) =>
+      event.selected > 0 ||
+      (guestOnlyCountByEvent[event.id] ?? 0) > 0 ||
+      Boolean(generatedByEvent[event.id])
+  );
+  const waitingEvents = events.filter(
+    (event) =>
+      event.selected === 0 &&
+      (guestOnlyCountByEvent[event.id] ?? 0) === 0 &&
+      !generatedByEvent[event.id]
+  );
+
+  async function handleCreateGuestGallery(e: FormEvent) {
+    e.preventDefault();
+    setFeedback("");
+    setIsError(false);
+
+    if (createMode === "existing") {
+      const target = events.find((ev) => ev.id === existingEventId);
+      if (!target) {
+        setFeedback("Please select an event.");
+        setIsError(true);
+        return;
+      }
+      setCreateOpen(false);
+      onManageGuestPhotos(target);
+      return;
+    }
+
+    if (!clientName.trim() || !eventTitle.trim()) {
+      setFeedback("Client name and event title are required.");
+      setIsError(true);
+      return;
+    }
+
+    setCreatingEvent(true);
+    const { data, error } = await supabase
+      .from("events")
+      .insert({
+        studio_id: studioId,
+        client_name: clientName.trim(),
+        event_name: eventTitle.trim(),
+        event_date: eventDate || null,
+        selection_limit: 100,
+        status: "published",
+      })
+      .select(
+        "id, studio_id, client_name, client_email, event_name, event_date, selection_limit, status, selection_submitted_at, created_at"
+      )
+      .single();
+
+    setCreatingEvent(false);
+
+    if (error || !data) {
+      setFeedback(
+        "Could not create guest gallery event: " +
+          (error?.message || "Unknown error")
+      );
+      setIsError(true);
+      return;
+    }
+
+    setClientName("");
+    setEventTitle("Wedding");
+    setEventDate("");
+    setCreateOpen(false);
+    onEventCreated(mapDatabaseEvent(data as DatabaseEvent, 0));
+  }
+
+  async function handleGenerate(
+    event: WorkspaceEventSummary,
+    regenerate = false
+  ) {
     setBusyEventId(event.id);
     setFeedback("");
     setIsError(false);
@@ -420,6 +561,7 @@ export function GuestGalleriesPage({
         {
           body: {
             event_id: event.id,
+            ...(regenerate ? { regenerate: true } : {}),
             ...(expiresInDays ? { expires_in_days: expiresInDays } : {}),
           },
         }
@@ -433,16 +575,20 @@ export function GuestGalleriesPage({
       }
 
       const url = `${window.location.origin}/guest/${data.token}`;
+      const totalCount =
+        event.selected + (guestOnlyCountByEvent[event.id] ?? 0);
       setGeneratedByEvent((prev) => ({
         ...prev,
         [event.id]: {
           url,
           pin: String(data.pin),
-          count: Number(data.selected_count ?? event.selected),
+          count: Number(data.selected_count ?? totalCount),
         },
       }));
       setFeedback(
-        `Guest link & 6-digit code (${data.pin}) ready for ${event.client}.`
+        data.reused
+          ? `Loaded existing guest link & 6-digit code (${data.pin}) for ${event.client}.`
+          : `Guest link & 6-digit code (${data.pin}) ready for ${event.client}.`
       );
       setIsError(false);
     } catch (err) {
@@ -473,20 +619,169 @@ export function GuestGalleriesPage({
           </p>
         </div>
 
-        <label className="flex items-center gap-2 text-xs font-semibold text-[#687076]">
-          <span>Default expiry:</span>
-          <select
-            value={expiryDays}
-            onChange={(e) => setExpiryDays(e.target.value)}
-            className="rounded-lg border border-[#E6E4DF] bg-white px-3 py-2 text-xs font-semibold text-[#1E2022] outline-none focus:border-[#2A5C55]"
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-xs font-semibold text-[#687076]">
+            <span>Default expiry:</span>
+            <select
+              value={expiryDays}
+              onChange={(e) => setExpiryDays(e.target.value)}
+              className="rounded-lg border border-[#E6E4DF] bg-white px-3 py-2 text-xs font-semibold text-[#1E2022] outline-none focus:border-[#2A5C55]"
+            >
+              <option value="14">14 days</option>
+              <option value="30">30 days</option>
+              <option value="90">90 days</option>
+              <option value="">No expiry</option>
+            </select>
+          </label>
+
+          <button
+            type="button"
+            onClick={() => {
+              setCreateMode(events.length > 0 ? "new" : "new");
+              if (!existingEventId && events[0]) {
+                setExistingEventId(events[0].id);
+              }
+              setCreateOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#2A5C55] px-4 py-2 text-sm font-semibold text-white hover:bg-[#224A44]"
           >
-            <option value="14">14 days</option>
-            <option value="30">30 days</option>
-            <option value="90">90 days</option>
-            <option value="">No expiry</option>
-          </select>
-        </label>
+            <Plus size={16} />
+            Create Guest Gallery
+          </button>
+        </div>
       </div>
+
+      {createOpen && (
+        <form
+          onSubmit={(e) => void handleCreateGuestGallery(e)}
+          className="rounded-xl border border-[#2A5C55]/25 bg-white p-5 shadow-sm"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-[#1E2022]">
+                Create Guest Gallery (Upload Pre-Selected Photos)
+              </h3>
+              <p className="mt-0.5 text-xs text-[#687076]">
+                Create a new guest delivery event or pick an existing event, then upload your pre-selected photos or ceremony folders from your computer.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              aria-label="Close create guest gallery"
+              className="rounded-lg p-1 text-[#687076] hover:bg-[#FAF9F6]"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          {events.length > 0 && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setCreateMode("new")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  createMode === "new"
+                    ? "bg-[#2A5C55] text-white"
+                    : "border border-[#E6E4DF] bg-[#FAF9F6] text-[#687076]"
+                }`}
+              >
+                New event
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreateMode("existing")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  createMode === "existing"
+                    ? "bg-[#2A5C55] text-white"
+                    : "border border-[#E6E4DF] bg-[#FAF9F6] text-[#687076]"
+                }`}
+              >
+                Use existing event
+              </button>
+            </div>
+          )}
+
+          {createMode === "existing" && events.length > 0 ? (
+            <div className="mt-4">
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#687076]">
+                Choose event
+              </label>
+              <select
+                value={existingEventId || events[0]?.id || ""}
+                onChange={(e) => setExistingEventId(e.target.value)}
+                className="w-full rounded-lg border border-[#E6E4DF] bg-[#FAF9F6] px-3 py-2 text-sm text-[#1E2022] outline-none focus:border-[#2A5C55]"
+              >
+                {events.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.client} · {ev.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#687076]">
+                  Client / Couple Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  placeholder="e.g. Aarav & Meera"
+                  className="w-full rounded-lg border border-[#E6E4DF] bg-[#FAF9F6] px-3 py-2 text-sm outline-none focus:border-[#2A5C55]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#687076]">
+                  Event Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={eventTitle}
+                  onChange={(e) => setEventTitle(e.target.value)}
+                  placeholder="e.g. Wedding"
+                  className="w-full rounded-lg border border-[#E6E4DF] bg-[#FAF9F6] px-3 py-2 text-sm outline-none focus:border-[#2A5C55]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#687076]">
+                  Event Date
+                </label>
+                <input
+                  type="date"
+                  value={eventDate}
+                  onChange={(e) => setEventDate(e.target.value)}
+                  className="w-full rounded-lg border border-[#E6E4DF] bg-[#FAF9F6] px-3 py-2 text-sm outline-none focus:border-[#2A5C55]"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="rounded-lg border border-[#E6E4DF] bg-white px-4 py-2 text-xs font-semibold text-[#687076] hover:bg-[#FAF9F6]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={creatingEvent}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2A5C55] px-4 py-2 text-xs font-semibold text-white hover:bg-[#224A44] disabled:opacity-50"
+            >
+              <FolderUp size={14} />
+              {creatingEvent
+                ? "Creating..."
+                : "Continue to Upload Pre-Selected Photos"}
+            </button>
+          </div>
+        </form>
+      )}
 
       {feedback && (
         <p
@@ -531,7 +826,8 @@ export function GuestGalleriesPage({
                     <p className="mt-0.5 text-xs text-[#687076]">
                       {event.title} · {event.date || "No date"} ·{" "}
                       <span className="font-semibold text-[#2A5C55]">
-                        {event.selected} selected photos
+                        {event.selected + (guestOnlyCountByEvent[event.id] ?? 0)}{" "}
+                        guest photos
                       </span>
                     </p>
                   </div>
@@ -607,7 +903,9 @@ export function GuestGalleriesPage({
                   <button
                     type="button"
                     disabled={isBusy}
-                    onClick={() => void handleGenerate(event)}
+                    onClick={() =>
+                      void handleGenerate(event, Boolean(generated))
+                    }
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#2A5C55] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#224A44] disabled:opacity-50"
                   >
                     <Share2 size={13} />
@@ -620,12 +918,23 @@ export function GuestGalleriesPage({
 
                   <button
                     type="button"
-                    onClick={() => onViewSelections(event)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E4DF] bg-white px-3 py-2 text-xs font-semibold text-[#1E2022] hover:bg-[#FAF9F6]"
+                    onClick={() => onManageGuestPhotos(event)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A5C55]/35 bg-[#2A5C55]/8 px-3 py-2 text-xs font-semibold text-[#2A5C55] hover:bg-[#2A5C55]/15"
                   >
-                    <ListChecks size={13} />
-                    View selected
+                    <FolderUp size={13} />
+                    Upload photos
                   </button>
+
+                  {event.selected > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onViewSelections(event)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E4DF] bg-white px-3 py-2 text-xs font-semibold text-[#1E2022] hover:bg-[#FAF9F6]"
+                    >
+                      <ListChecks size={13} />
+                      View selected
+                    </button>
+                  )}
                 </div>
               </article>
             );

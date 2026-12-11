@@ -77,20 +77,36 @@ Deno.serve(async (req) => {
       }
     }
 
-    const { data: selectionRows, error: selError } = await admin
-      .from("selections")
-      .select("photo_id, selected_at")
-      .eq("event_id", event.id)
-      .order("selected_at", { ascending: true });
+    const [
+      { data: selectionRows, error: selError },
+      { data: manualGuestRows, error: manualError },
+    ] = await Promise.all([
+      admin
+        .from("selections")
+        .select("photo_id, selected_at")
+        .eq("event_id", event.id)
+        .order("selected_at", { ascending: true }),
+      admin
+        .from("event_photos")
+        .select("id")
+        .eq("event_id", event.id)
+        .eq("is_guest_only", true)
+        .order("created_at", { ascending: true }),
+    ]);
 
-    if (selError) {
+    if (selError || manualError) {
       return Response.json(
-        { error: "Could not load selected photos." },
+        { error: "Could not load guest gallery photos." },
         { status: 500, headers: corsHeaders }
       );
     }
 
-    const selectedIds = (selectionRows ?? []).map((row) => row.photo_id as string);
+    const selectedIds = Array.from(
+      new Set([
+        ...(selectionRows ?? []).map((row) => row.photo_id as string),
+        ...(manualGuestRows ?? []).map((row) => row.id as string),
+      ])
+    );
     if (selectedIds.length === 0) {
       return Response.json(
         {
@@ -105,11 +121,20 @@ Deno.serve(async (req) => {
       );
     }
 
-    const { data: photoRows, error: photosError } = await admin
-      .from("event_photos")
-      .select("id, file_name, storage_path, size_bytes")
-      .eq("event_id", event.id)
-      .in("id", selectedIds);
+    const [{ data: folderRows }, { data: photoRows, error: photosError }] =
+      await Promise.all([
+        admin
+          .from("event_folders")
+          .select("id, name, sort_order")
+          .eq("event_id", event.id)
+          .order("sort_order", { ascending: true })
+          .order("created_at", { ascending: true }),
+        admin
+          .from("event_photos")
+          .select("id, file_name, storage_path, size_bytes, folder_id")
+          .eq("event_id", event.id)
+          .in("id", selectedIds),
+      ]);
 
     if (photosError) {
       return Response.json(
@@ -153,6 +178,7 @@ Deno.serve(async (req) => {
       .map((p) => ({
         id: p.id,
         file_name: p.file_name,
+        folder_id: p.folder_id ?? null,
         size_bytes: p.size_bytes,
         thumb_url: thumbUrlByPath.get(p.storage_path as string) ?? "",
         download_url: downloadUrlByPath.get(p.storage_path as string) ?? "",
@@ -165,6 +191,7 @@ Deno.serve(async (req) => {
           event_name: event.event_name,
           event_date: event.event_date,
         },
+        folders: folderRows ?? [],
         photos: orderedPhotos,
       },
       { status: 200, headers: corsHeaders }
